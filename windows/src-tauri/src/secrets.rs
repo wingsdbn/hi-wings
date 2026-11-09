@@ -64,6 +64,12 @@ pub fn get(key: &str) -> Option<String> {
 }
 
 pub fn set(key: &str, value: &str) -> Result<(), String> {
+    // A key copied from a web page or a terminal very often brings a trailing
+    // newline or a space with it. Sent as an HTTP header it is a different
+    // string, the provider answers 401, and nothing on screen shows why: the
+    // field looks right because the whitespace is invisible. Trim once, here,
+    // so no caller has to remember.
+    let value = value.trim();
     let entry = entry(key).ok_or_else(|| format!("unknown key {key}"))?;
     if value.is_empty() {
         let _ = entry.delete_credential();
