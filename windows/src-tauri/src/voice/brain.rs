@@ -4,6 +4,7 @@
 // search. The conversation lives in memory only and is forgotten 90 s after
 // the last turn. Port of ClaudeVoiceBrain.swift.
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -102,6 +103,35 @@ Pills: {pills}",
     )
 }
 
+/// Says in the log who answers, the first time and whenever it changes.
+///
+/// Not knowing which endpoint a turn went to is what made a week of 401s
+/// unreadable: the field said Claude, the requests went to Anthropic, and the
+/// key belonged to OpenRouter. One line settles it for good.
+fn log_provider(name: &str) {
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let mut last = LAST.lock().unwrap();
+    if *last != name {
+        crate::log::line(format!("voice: answers come from {name}"));
+        *last = name.to_string();
+    }
+}
+
+/// One turn, from whichever provider answers — both speak Anthropic's shape by
+/// the time the answer gets back here.
+async fn one_turn(
+    compat: Option<&'static crate::openai_compat::Provider>,
+    model: &str,
+    system: &str,
+    messages: &[Value],
+    tools: &[Value],
+) -> Result<Value, String> {
+    match compat {
+        Some(p) => crate::openai_compat::voice_turn(p, model, system, messages, tools).await,
+        None => crate::claude::voice_turn(model, system, messages, tools).await,
+    }
+}
+
 impl Brain {
     pub fn respond(&mut self, app: &AppHandle, transcript: &str) -> Option<Reply> {
         if self.last.elapsed() > FORGET_AFTER {
@@ -113,26 +143,38 @@ impl Brain {
         let pills = super::ask_island(app, "pills", json!({ "action": "list" })).unwrap_or_default();
         let system = system_prompt(&pills);
         let tools = tools();
-        let chat_model = app
+        // Who answers is whoever the user picked for the chat, so there is one
+        // choice to make and one place to make it. Anthropic keeps claude.rs;
+        // every OpenAI-compatible provider goes through openai_compat, which
+        // answers in the same shape, tool calls included.
+        let (provider, chat_model) = app
             .try_state::<crate::Shared>()
-            .map(|s| s.settings.lock().unwrap().model.clone())
+            .map(|s| {
+                let st = s.settings.lock().unwrap();
+                (st.chat_provider.clone(), crate::chat::model_for(&st, &st.chat_provider))
+            })
             .unwrap_or_default();
+        let compat = crate::openai_compat::provider(&provider);
+        log_provider(compat.map_or("Claude", |p| p.name));
         // On Anthropic: the cheap fast model first, the chat's as a fallback.
-        // On a gateway (HIWINGS_ANTHROPIC_BASE_URL), `claude-haiku-4-5` names
-        // nothing — another provider speaking the same wire format has its own
-        // catalogue. There the configured model goes first, otherwise every
-        // single turn pays for a request that can only fail.
-        let gateway = crate::claude::on_gateway() && !chat_model.is_empty();
-        let (first, second) = if gateway { (chat_model.as_str(), "") } else { (FAST_MODEL, chat_model.as_str()) };
+        // Anywhere else `claude-haiku-4-5` names nothing — another provider has
+        // its own catalogue — so the configured model goes first and alone,
+        // otherwise every single turn pays for a request that can only fail.
+        let anthropic = compat.is_none() && !crate::claude::on_gateway();
+        let (first, second) = if anthropic {
+            (FAST_MODEL.to_string(), chat_model)
+        } else {
+            (chat_model, String::new())
+        };
         let mut acted = false;
         let mut spoken = String::new();
         for _ in 0..5 {
             let turn = tauri::async_runtime::block_on(async {
-                match crate::claude::voice_turn(first, &system, &self.messages, &tools).await {
+                match one_turn(compat, &first, &system, &self.messages, &tools).await {
                     Ok(v) => Ok(v),
                     Err(err) if !second.is_empty() => {
                         crate::log::line(format!("voice: {err}; the chat's model instead"));
-                        crate::claude::voice_turn(second, &system, &self.messages, &tools).await
+                        one_turn(compat, &second, &system, &self.messages, &tools).await
                     }
                     Err(err) => Err(err),
                 }
@@ -140,7 +182,7 @@ impl Brain {
             let turn = match turn {
                 Ok(t) => t,
                 Err(err) => {
-                    crate::log::line(format!("voice: Claude turn failed: {err}"));
+                    crate::log::line(format!("voice: turn failed: {err}"));
                     if self.messages.last().is_some_and(|m| m["content"].is_string()) {
                         self.messages.pop();
                     }

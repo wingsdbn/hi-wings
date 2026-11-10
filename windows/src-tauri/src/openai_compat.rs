@@ -3,8 +3,13 @@
 // OpenRouter. One table describes them; one client talks to all three.
 //
 // Same contract as claude.rs: the key never leaves the credential store and
-// file bytes never cross the IPC boundary. Chat only — no tools are sent, so
-// the model can answer but never act on the machine.
+// file bytes never cross the IPC boundary.
+//
+// The chat sends no tools: a chat answer is read, not acted on. « OK Wings »
+// does, through `voice_turn`, which translates both ways — hi-wings's tools
+// into OpenAI `functions` on the way out, `tool_calls` back into Anthropic's
+// content blocks on the way in. The voice brain therefore keeps one single way
+// to read a turn, whichever provider answered it.
 
 use std::time::Duration;
 
@@ -189,6 +194,173 @@ pub async fn send(
     Ok(ChatReply { text })
 }
 
+// ── « OK Wings » with tools ───────────────────────────────────────────────────
+//
+// The voice brain is written in Anthropic's dialect, because that is the only
+// one that carried tools when it was written. Rather than teach it a second
+// dialect — and have every tool, every stop reason and every repair exist
+// twice — the translation happens here, at the wire, in three pure functions.
+
+/// hi-wings's tools in OpenAI's shape.
+///
+/// A tool carrying a `type` is one the provider runs on its own side
+/// (Anthropic's `web_search_20250305`); nobody else has it, so it is left out
+/// rather than sent as a function the model would call into the void.
+fn tools_for_openai(tools: &[Value]) -> Vec<Value> {
+    tools
+        .iter()
+        .filter(|t| t.get("type").is_none())
+        .filter_map(|t| {
+            let name = t["name"].as_str()?;
+            Some(json!({
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": t["description"].as_str().unwrap_or(""),
+                    // Anthropic calls it input_schema, OpenAI parameters; the
+                    // JSON Schema inside is the same. A tool with no inputs
+                    // still needs an object schema or strict providers refuse.
+                    "parameters": t.get("input_schema").cloned()
+                        .unwrap_or_else(|| json!({ "type": "object", "properties": {} })),
+                }
+            }))
+        })
+        .collect()
+}
+
+/// The brain's history in OpenAI's shape.
+///
+/// Three kinds of turn come in: a plain user string, an assistant turn whose
+/// content is a list of blocks, and a user turn that is really a batch of tool
+/// results. Only the last two need work — and a tool result becomes its own
+/// `tool` message, one per call, which is how OpenAI pairs it to its call.
+fn messages_for_openai(system: &str, messages: &[Value]) -> Vec<Value> {
+    let mut out = vec![json!({ "role": "system", "content": system })];
+    for m in messages {
+        let blocks = m["content"].as_array();
+        match (m["role"].as_str(), blocks) {
+            (Some("assistant"), Some(blocks)) => {
+                let text = block_text(blocks);
+                let calls: Vec<Value> = blocks
+                    .iter()
+                    .filter(|b| b["type"] == "tool_use")
+                    .map(|b| {
+                        json!({
+                            "id": b["id"],
+                            "type": "function",
+                            "function": {
+                                "name": b["name"],
+                                // OpenAI wants the arguments as a JSON *string*.
+                                "arguments": serde_json::to_string(&b["input"]).unwrap_or_else(|_| "{}".into()),
+                            }
+                        })
+                    })
+                    .collect();
+                let mut msg = json!({ "role": "assistant" });
+                // Null, not "": a provider that sees an empty string may answer
+                // that an assistant message needs content.
+                msg["content"] = if text.is_empty() { Value::Null } else { json!(text) };
+                if !calls.is_empty() {
+                    msg["tool_calls"] = json!(calls);
+                }
+                out.push(msg);
+            }
+            (Some("user"), Some(blocks)) if blocks.iter().any(|b| b["type"] == "tool_result") => {
+                for b in blocks.iter().filter(|b| b["type"] == "tool_result") {
+                    out.push(json!({
+                        "role": "tool",
+                        "tool_call_id": b["tool_use_id"],
+                        "content": b["content"].as_str().map(str::to_string)
+                            .unwrap_or_else(|| b["content"].to_string()),
+                    }));
+                }
+            }
+            _ => out.push(m.clone()),
+        }
+    }
+    out
+}
+
+fn block_text(blocks: &[Value]) -> String {
+    blocks
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One OpenAI answer read back as an Anthropic turn.
+///
+/// `finish_reason` is not trusted to say a tool was called: several models
+/// behind OpenRouter return `stop` while putting `tool_calls` in the message.
+/// The calls themselves decide.
+fn turn_from_openai(response: &Value) -> Value {
+    let message = response.pointer("/choices/0/message").cloned().unwrap_or_else(|| json!({}));
+    let mut content = Vec::new();
+    if let Some(text) = message["content"].as_str().filter(|t| !t.trim().is_empty()) {
+        content.push(json!({ "type": "text", "text": text }));
+    }
+    let calls = message["tool_calls"].as_array().cloned().unwrap_or_default();
+    for c in &calls {
+        let arguments = c.pointer("/function/arguments").and_then(Value::as_str).unwrap_or("{}");
+        content.push(json!({
+            "type": "tool_use",
+            "id": c["id"],
+            "name": c.pointer("/function/name").cloned().unwrap_or_else(|| json!("")),
+            // The model writes the arguments by hand, so they can be malformed;
+            // an empty object lets the tool answer "missing argument" instead of
+            // ending the whole turn.
+            "input": serde_json::from_str::<Value>(arguments).unwrap_or_else(|_| json!({})),
+        }));
+    }
+    let stop = if calls.is_empty() { "end_turn" } else { "tool_use" };
+    json!({ "content": content, "stop_reason": stop })
+}
+
+/// One turn of « OK Wings »'s conversation with tools, answered in Anthropic's
+/// shape. The voice brain reads this exactly as it reads claude.rs's answer.
+pub async fn voice_turn(
+    p: &'static Provider,
+    model: &str,
+    system: &str,
+    messages: &[Value],
+    tools: &[Value],
+) -> Result<Value, String> {
+    let key = secrets::get(p.key).ok_or_else(|| tf("{name} API key missing. Add it in Settings.", &[("name", p.name)]))?;
+    if model.is_empty() {
+        return Err(tf("Pick a {name} model above the chat box.", &[("name", p.name)]));
+    }
+    let mut body = json!({
+        "model": model,
+        "messages": messages_for_openai(system, messages),
+        "tools": tools_for_openai(tools),
+    });
+    body[p.max_tokens_field] = json!(1024);
+
+    let endpoint = url(p, "chat/completions")?;
+    let response = net::client(&endpoint, Duration::from_secs(45))?
+        .post(endpoint)
+        .bearer_auth(&key)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| tf("Network error: {error}", &[("error", &e.to_string())]))?;
+    let status = response.status();
+    if !status.is_success() {
+        let detail = net::read_capped(response, net::MAX_ERROR_BODY).await.unwrap_or_default();
+        return Err(status_error(p, status.as_u16(), &net::error_detail(&detail)));
+    }
+    let bytes = net::read_capped(response, net::MAX_BODY).await?;
+    let json: Value = serde_json::from_slice(&bytes).map_err(|e| tf("Bad API response: {error}", &[("error", &e.to_string())]))?;
+    // A 200 can still carry an error: OpenRouter answers that way when the
+    // upstream model fails, and an empty turn would look like a silent refusal.
+    if let Some(msg) = json.pointer("/error/message").and_then(Value::as_str) {
+        return Err(format!("{}: {msg}", p.name));
+    }
+    Ok(turn_from_openai(&json))
+}
+
 /// The provider's chat models. Only ever asked with the user's key, once they
 /// picked this provider in the chat.
 pub async fn models(p: &Provider, key: &str) -> Result<Vec<ModelInfo>, String> {
@@ -333,6 +505,117 @@ fn file_part(path: &str) -> Option<FilePart> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The voice brain's own tools, as voice/brain.rs writes them.
+    fn brain_tools() -> Vec<Value> {
+        vec![
+            json!({
+                "name": "open_app",
+                "description": "Open an app by name.",
+                "input_schema": { "type": "object", "properties": { "name": { "type": "string" } }, "required": ["name"] }
+            }),
+            json!({ "name": "service_info", "description": "Read the user's data.", "input_schema": { "type": "object", "properties": {} } }),
+            json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": 3 }),
+        ]
+    }
+
+    #[test]
+    fn tools_cross_over_and_the_providers_own_tool_is_left_behind() {
+        let out = tools_for_openai(&brain_tools());
+        // web_search runs on Anthropic's side; sending it as a function would
+        // have the model call into a tool nobody here can run.
+        assert_eq!(out.len(), 2, "the server-side tool must not cross over");
+        assert_eq!(out[0]["type"], "function");
+        assert_eq!(out[0]["function"]["name"], "open_app");
+        // input_schema becomes parameters, unchanged inside.
+        assert_eq!(out[0]["function"]["parameters"]["required"][0], "name");
+        assert_eq!(out[1]["function"]["parameters"]["type"], "object");
+    }
+
+    #[test]
+    fn a_tool_without_a_schema_still_gets_an_object_one() {
+        let out = tools_for_openai(&[json!({ "name": "ping", "description": "" })]);
+        assert_eq!(out[0]["function"]["parameters"], json!({ "type": "object", "properties": {} }));
+    }
+
+    #[test]
+    fn the_history_becomes_openai_messages_with_one_tool_message_per_result() {
+        let history = vec![
+            json!({ "role": "user", "content": "ouvre Firefox" }),
+            json!({ "role": "assistant", "content": [
+                { "type": "text", "text": "j'ouvre ça" },
+                { "type": "tool_use", "id": "call_1", "name": "open_app", "input": { "name": "Firefox" } },
+                { "type": "tool_use", "id": "call_2", "name": "service_info", "input": {} },
+            ]}),
+            json!({ "role": "user", "content": [
+                { "type": "tool_result", "tool_use_id": "call_1", "content": "ok" },
+                { "type": "tool_result", "tool_use_id": "call_2", "content": "{\"pills\":[]}" },
+            ]}),
+        ];
+        let out = messages_for_openai("tu es hi-wings", &history);
+        assert_eq!(out[0], json!({ "role": "system", "content": "tu es hi-wings" }));
+        assert_eq!(out[1], json!({ "role": "user", "content": "ouvre Firefox" }));
+        assert_eq!(out[2]["content"], "j'ouvre ça");
+        assert_eq!(out[2]["tool_calls"].as_array().unwrap().len(), 2);
+        // The arguments ride as a JSON *string*, which is what trips people up.
+        assert_eq!(out[2]["tool_calls"][0]["function"]["arguments"], "{\"name\":\"Firefox\"}");
+        // One `tool` message per result, each naming the call it answers.
+        assert_eq!(out[3], json!({ "role": "tool", "tool_call_id": "call_1", "content": "ok" }));
+        assert_eq!(out[4]["tool_call_id"], "call_2");
+        assert_eq!(out.len(), 5);
+    }
+
+    #[test]
+    fn an_assistant_turn_of_pure_tool_calls_carries_null_content() {
+        let history = vec![json!({ "role": "assistant", "content": [
+            { "type": "tool_use", "id": "c", "name": "service_info", "input": {} },
+        ]})];
+        let out = messages_for_openai("s", &history);
+        assert!(out[1]["content"].is_null(), "an empty string makes some providers refuse the turn");
+    }
+
+    #[test]
+    fn an_answer_comes_back_as_an_anthropic_turn() {
+        let plain = json!({ "choices": [{ "message": { "content": "il fait beau" }, "finish_reason": "stop" }] });
+        let turn = turn_from_openai(&plain);
+        assert_eq!(turn["stop_reason"], "end_turn");
+        assert_eq!(turn["content"][0], json!({ "type": "text", "text": "il fait beau" }));
+
+        // Several models behind OpenRouter say "stop" and still ask for a tool.
+        let acting = json!({ "choices": [{ "finish_reason": "stop", "message": {
+            "content": null,
+            "tool_calls": [{ "id": "call_9", "type": "function",
+                "function": { "name": "open_app", "arguments": "{\"name\":\"Spotify\"}" } }],
+        }}]});
+        let turn = turn_from_openai(&acting);
+        assert_eq!(turn["stop_reason"], "tool_use", "the calls decide, not finish_reason");
+        assert_eq!(turn["content"][0]["type"], "tool_use");
+        assert_eq!(turn["content"][0]["id"], "call_9");
+        assert_eq!(turn["content"][0]["name"], "open_app");
+        assert_eq!(turn["content"][0]["input"], json!({ "name": "Spotify" }));
+    }
+
+    #[test]
+    fn arguments_the_model_mangled_become_an_empty_object() {
+        let broken = json!({ "choices": [{ "message": { "tool_calls": [
+            { "id": "c", "type": "function", "function": { "name": "open_app", "arguments": "{\"name\":" } },
+        ]}}]});
+        let turn = turn_from_openai(&broken);
+        // The tool answers "missing argument" instead of the turn dying.
+        assert_eq!(turn["content"][0]["input"], json!({}));
+        assert_eq!(turn["stop_reason"], "tool_use");
+    }
+
+    #[test]
+    fn a_tool_call_survives_the_round_trip_unchanged() {
+        let call = json!({ "type": "tool_use", "id": "call_1", "name": "open_app", "input": { "name": "Firefox" } });
+        let sent = messages_for_openai("s", &[json!({ "role": "assistant", "content": [call.clone()] })]);
+        let back = turn_from_openai(&json!({ "choices": [{ "message": {
+            "content": null,
+            "tool_calls": sent[1]["tool_calls"].clone(),
+        }}]}));
+        assert_eq!(back["content"][0], call);
+    }
 
     fn p(id: &str) -> &'static Provider {
         provider(id).unwrap()

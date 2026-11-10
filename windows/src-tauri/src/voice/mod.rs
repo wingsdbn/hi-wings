@@ -55,7 +55,16 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Whether « OK Wings » can run: the voice model and a Claude key.
 pub fn requirements_met() -> bool {
-    speech::is_ready() && crate::secrets::present(crate::claude::KEY)
+    speech::is_ready() && brain_key_present()
+}
+
+/// A key the brain can answer with: Anthropic's, or any OpenAI-compatible
+/// provider's. The voice follows the chat's provider, so refusing to listen
+/// just because Anthropic's field is empty would lock out someone whose chat
+/// has been answering on OpenRouter all along.
+fn brain_key_present() -> bool {
+    crate::secrets::present(crate::claude::KEY)
+        || crate::openai_compat::PROVIDERS.iter().any(|p| crate::secrets::present(p.key))
 }
 
 /// Starts or stops listening to follow the preference.

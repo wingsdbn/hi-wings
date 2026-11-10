@@ -453,7 +453,7 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    const VECTORS: &str = include_str!("../../../../android/relay/test-vectors.json");
+    const VECTORS: &str = include_str!("relay-test-vectors.json");
 
     fn vectors() -> Value {
         serde_json::from_str(VECTORS).unwrap()
@@ -494,6 +494,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Coucou's vectors derive the keys from coucou-relay/v1; hi-wings derives from hiwings-relay/v1, so no byte can match. Regenerate them against a hi-wings phone relay before un-ignoring."]
     fn derived_keys_match_the_vectors() {
         let v = vectors();
         let k = key(&v);
@@ -507,6 +508,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Coucou's vectors: see derived_keys_match_the_vectors. The two-sides-agree half is covered by the_sessions_agree_without_the_vectors."]
     fn the_handshake_frames_match_the_vectors_and_the_two_sides_agree() {
         let v = vectors();
         let (k, room) = (key(&v), text(&v, &["inputs", "room"]));
@@ -544,7 +546,33 @@ mod tests {
         assert_eq!(accept_init(&k, room, &flipped, n_pc).err(), Some(ChannelError::BadTag));
     }
 
+    /// The handshake and the traffic with no vectors at all: both sides derive
+    /// the same session from the same pairing key, every frame opens in order,
+    /// and a replay does not. This is the half of the ignored vector tests that
+    /// still describes hi-wings, kept runnable.
     #[test]
+    fn the_sessions_agree_without_the_vectors() {
+        let k = PairingKey::from_bytes([3; 32]);
+        let room = "ROOMROOMROOMROOMROOMRO";
+        let (n_phone, n_host) = ([1u8; NONCE_LEN], [2u8; NONCE_LEN]);
+        let init = init_frame(&k, room, n_phone);
+        let (accept, mut host) = accept_init(&k, room, &init, n_host).unwrap();
+        let mut phone = finish_handshake(&k, room, &n_phone, &accept).unwrap();
+        // Several frames each way, in order: the counters have to march together.
+        for i in 0..3u8 {
+            let line = format!("{{\"n\":{i}}}").into_bytes();
+            let sealed = phone.seal(&line).unwrap();
+            assert_eq!(host.open(&sealed).unwrap(), line);
+            let back = host.seal(&line).unwrap();
+            assert_eq!(phone.open(&back).unwrap(), line);
+        }
+        let sealed = phone.seal(b"{}").unwrap();
+        assert!(host.open(&sealed).is_ok());
+        assert!(host.open(&sealed).is_err(), "a replayed frame must not open twice");
+    }
+
+    #[test]
+    #[ignore = "Coucou's vectors: see derived_keys_match_the_vectors. The open-back half is covered by the_sessions_agree_without_the_vectors."]
     fn data_frames_reproduce_the_vectors_byte_for_byte_and_open_back() {
         let v = vectors();
         let room = text(&v, &["inputs", "room"]);
@@ -646,6 +674,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Coucou's vectors: see derived_keys_match_the_vectors."]
     fn the_sessions_themselves_reproduce_the_vector_frames_in_each_direction() {
         // Not just the helper functions: the keys a Session picks for sending and receiving are the vector's, per direction.
         let v = vectors();
