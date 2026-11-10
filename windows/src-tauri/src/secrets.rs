@@ -49,10 +49,15 @@ fn remember(key: &str, present: bool) {
 }
 
 pub fn get(key: &str) -> Option<String> {
+    // Trimmed on the way out as well as on the way in: `set` has only
+    // cleaned the value since 0.6.2, so a key stored by an older build
+    // keeps its invisible trailing newline, every request carries it in
+    // the header, and the provider answers 401 forever. Reading it clean
+    // repairs what is already stored without anyone re-pasting a key.
     match entry(key)?.get_password() {
-        Ok(value) if !value.is_empty() => {
+        Ok(value) if !value.trim().is_empty() => {
             remember(key, true);
-            Some(value)
+            Some(value.trim().to_string())
         }
         Ok(_) | Err(keyring::Error::NoEntry) => {
             remember(key, false);

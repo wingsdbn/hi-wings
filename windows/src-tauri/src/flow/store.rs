@@ -389,7 +389,9 @@ mod tests {
         assert!(store.set_words(Words::default()).is_err());
         assert_eq!(store.words, words);
         assert_eq!(std::fs::read(path.join("words.json")).unwrap(), before);
-        assert_eq!(store.prepare("hiwings cloud code").text, "hi-wings Claude Code");
+        // Separators and case, not the glued form: `replacing` leaves
+        // "OpenAI" alone on purpose, and so leaves "hiwings" alone.
+        assert_eq!(store.prepare("hi wings cloud code").text, "hi-wings Claude Code");
         std::fs::remove_dir(path.join("words.json.tmp")).unwrap();
         store.set_words(Words::default()).unwrap();
         assert_eq!(Store::load_from(path.clone()).words, Words::default());

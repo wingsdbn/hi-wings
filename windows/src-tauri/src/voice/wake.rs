@@ -77,14 +77,17 @@ pub fn after_wake(text: &str) -> Option<String> {
         if let Some(j) = ok_end {
             // A word made of two ("ok hiwings" written as one token is rare but happens).
             if let Some(w) = norm.get(j) {
-                let parts: Vec<&str> = w.split(' ').collect();
-                if parts.len() == 1 && is_wings(parts[0]) {
-                    return Some(words[j + 1..].join(" ").trim_start_matches([',', '.', '!', ' ']).trim().to_string());
-                }
+                // The pair comes first: `is_wings` accepts a bare "wing", so
+                // testing the single word first would match "wing" in
+                // "wing s" and leave the stray "s" at the head of the command.
                 if let Some(next) = norm.get(j + 1) {
                     if is_wings_pair(w, next) {
                         return Some(words[j + 2..].join(" ").trim_start_matches([',', '.', '!', ' ']).trim().to_string());
                     }
+                }
+                let parts: Vec<&str> = w.split(' ').collect();
+                if parts.len() == 1 && is_wings(parts[0]) {
+                    return Some(words[j + 1..].join(" ").trim_start_matches([',', '.', '!', ' ']).trim().to_string());
                 }
             }
         }

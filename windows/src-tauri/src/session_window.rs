@@ -365,7 +365,7 @@ mod tests {
     fn the_window_named_after_the_project_wins() {
         let windows = vec![
             (1, "notes — Visual Studio Code".to_string()),
-            (2, "app.ts — hiwings — Visual Studio Code".to_string()),
+            (2, "app.ts — hi-wings — Visual Studio Code".to_string()),
         ];
         assert_eq!(pick_window(&windows, "hi-wings"), Some(&2));
         assert_eq!(pick_window(&windows, "other"), Some(&1));

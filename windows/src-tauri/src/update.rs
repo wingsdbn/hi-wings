@@ -209,14 +209,18 @@ fn win_path(p: &str) -> String {
 /// for an installed one.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn install_kind(exe: &str, has_uninstaller: bool, local_app_data: Option<&str>, program_files: &[String]) -> InstallKind {
+    // The folder is the one platform::local_dir() builds and the installers
+    // create: "hi-wings". Spelling it "hiwings" classified every real NSIS
+    // install as a manual copy, and the updater then took the wrong path.
+    const DIR: &str = "hi-wings";
     let exe = win_path(exe);
     let Some((dir, _)) = exe.rsplit_once('\\') else { return InstallKind::Manual };
     if let Some(local) = local_app_data.filter(|l| !l.trim().is_empty()) {
-        if dir == format!("{}\\hiwings", win_path(local)) {
+        if dir == format!("{}\\{DIR}", win_path(local)) {
             return if has_uninstaller { InstallKind::Setup } else { InstallKind::Manual };
         }
     }
-    if program_files.iter().filter(|p| !p.trim().is_empty()).any(|p| dir == format!("{}\\hiwings", win_path(p))) {
+    if program_files.iter().filter(|p| !p.trim().is_empty()).any(|p| dir == format!("{}\\{DIR}", win_path(p))) {
         return InstallKind::Msi;
     }
     InstallKind::Manual
@@ -927,7 +931,7 @@ mod tests {
         let pf = vec![r"C:\Program Files".to_string(), r"C:\Program Files (x86)".to_string()];
         let kind = |exe: &str, uninst: bool| install_kind(exe, uninst, local, &pf);
         assert_eq!(kind(r"C:\Users\Ana\AppData\Local\hi-wings\hiwings.exe", true), InstallKind::Setup);
-        assert_eq!(kind(r"c:\users\ana\appdata\local\HIWINGS\hi-wings.exe", true), InstallKind::Setup);
+        assert_eq!(kind(r"c:\users\ana\appdata\local\HI-WINGS\hi-wings.exe", true), InstallKind::Setup);
         // A portable exe copied there: no NSIS uninstaller next to it.
         assert_eq!(kind(r"C:\Users\Ana\AppData\Local\hi-wings\hiwings.exe", false), InstallKind::Manual);
         assert_eq!(kind(r"C:\Program Files\hi-wings\hiwings.exe", false), InstallKind::Msi);
