@@ -206,7 +206,7 @@ pub async fn send(
 /// A tool carrying a `type` is one the provider runs on its own side
 /// (Anthropic's `web_search_20250305`); nobody else has it, so it is left out
 /// rather than sent as a function the model would call into the void.
-fn tools_for_openai(tools: &[Value]) -> Vec<Value> {
+pub(crate) fn tools_for_openai(tools: &[Value]) -> Vec<Value> {
     tools
         .iter()
         .filter(|t| t.get("type").is_none())
@@ -234,7 +234,7 @@ fn tools_for_openai(tools: &[Value]) -> Vec<Value> {
 /// content is a list of blocks, and a user turn that is really a batch of tool
 /// results. Only the last two need work — and a tool result becomes its own
 /// `tool` message, one per call, which is how OpenAI pairs it to its call.
-fn messages_for_openai(system: &str, messages: &[Value]) -> Vec<Value> {
+pub(crate) fn messages_for_openai(system: &str, messages: &[Value]) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": system })];
     for m in messages {
         let blocks = m["content"].as_array();
@@ -295,7 +295,7 @@ fn block_text(blocks: &[Value]) -> String {
 /// `finish_reason` is not trusted to say a tool was called: several models
 /// behind OpenRouter return `stop` while putting `tool_calls` in the message.
 /// The calls themselves decide.
-fn turn_from_openai(response: &Value) -> Value {
+pub(crate) fn turn_from_openai(response: &Value) -> Value {
     let message = response.pointer("/choices/0/message").cloned().unwrap_or_else(|| json!({}));
     let mut content = Vec::new();
     if let Some(text) = message["content"].as_str().filter(|t| !t.trim().is_empty()) {

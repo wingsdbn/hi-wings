@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::flow::pill;
 use crate::speech::{self, audio};
@@ -54,24 +54,34 @@ fn pending() -> &'static Mutex<HashMap<u64, mpsc::Sender<String>>> {
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Whether « OK Wings » can run: the voice model and a Claude key.
-pub fn requirements_met() -> bool {
-    speech::is_ready() && brain_key_present()
+pub fn requirements_met(app: &AppHandle) -> bool {
+    speech::is_ready() && brain_ready(app)
 }
 
-/// A key the brain can answer with: Anthropic's, or any OpenAI-compatible
-/// provider's. The voice follows the chat's provider, so refusing to listen
-/// just because Anthropic's field is empty would lock out someone whose chat
-/// has been answering on OpenRouter all along.
-fn brain_key_present() -> bool {
-    crate::secrets::present(crate::claude::KEY)
-        || crate::openai_compat::PROVIDERS.iter().any(|p| crate::secrets::present(p.key))
+/// Something the brain can answer with: a key for Anthropic or a cloud
+/// provider, or a model server, which needs no key at all.
+///
+/// The voice follows the chat's provider, so refusing to listen because
+/// Anthropic's field is empty would lock out someone whose chat has been
+/// answering on OpenRouter — or on their own Ollama — all along.
+fn brain_ready(app: &AppHandle) -> bool {
+    if crate::secrets::present(crate::claude::KEY) || crate::claude::uses_relay() {
+        return true;
+    }
+    if crate::openai_compat::PROVIDERS.iter().any(|p| crate::secrets::present(p.key)) {
+        return true;
+    }
+    app.try_state::<crate::Shared>().is_some_and(|s| {
+        let st = s.settings.lock().unwrap();
+        crate::local_chat::server(&st, &st.chat_provider).is_some_and(|srv| !srv.url.trim().is_empty())
+    })
 }
 
 /// Starts or stops listening to follow the preference.
 pub fn sync(app: &AppHandle) {
     let wanted = crate::flow::get(app).is_some_and(|f| f.store.lock().unwrap().prefs.voice);
     let mut running = RUNNING.lock().unwrap();
-    match (wanted && requirements_met(), running.is_some()) {
+    match (wanted && requirements_met(app), running.is_some()) {
         (true, false) => {
             let stop = Arc::new(AtomicBool::new(false));
             let app2 = app.clone();

@@ -117,18 +117,51 @@ fn log_provider(name: &str) {
     }
 }
 
-/// One turn, from whichever provider answers — both speak Anthropic's shape by
-/// the time the answer gets back here.
+/// Who answers one voice turn: whoever the user picked for the chat, so there
+/// is one choice to make and one place to make it.
+enum Backend {
+    Claude,
+    /// OpenAI, Google AI, OpenRouter.
+    Cloud(&'static crate::openai_compat::Provider),
+    /// Ollama, LM Studio, or any OpenAI-compatible server the user runs — free,
+    /// offline, and no key at all.
+    Local(crate::local_chat::Server),
+}
+
+impl Backend {
+    fn of(settings: &crate::settings::Settings) -> Self {
+        let id = settings.chat_provider.as_str();
+        if let Some(p) = crate::openai_compat::provider(id) {
+            return Self::Cloud(p);
+        }
+        if let Some(s) = crate::local_chat::server(settings, id) {
+            return Self::Local(s);
+        }
+        Self::Claude
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Cloud(p) => p.name,
+            Self::Local(s) => s.name,
+        }
+    }
+}
+
+/// One turn, from whichever backend answers — all three speak Anthropic's shape
+/// by the time the answer gets back here.
 async fn one_turn(
-    compat: Option<&'static crate::openai_compat::Provider>,
+    backend: &Backend,
     model: &str,
     system: &str,
     messages: &[Value],
     tools: &[Value],
 ) -> Result<Value, String> {
-    match compat {
-        Some(p) => crate::openai_compat::voice_turn(p, model, system, messages, tools).await,
-        None => crate::claude::voice_turn(model, system, messages, tools).await,
+    match backend {
+        Backend::Claude => crate::claude::voice_turn(model, system, messages, tools).await,
+        Backend::Cloud(p) => crate::openai_compat::voice_turn(p, model, system, messages, tools).await,
+        Backend::Local(s) => crate::local_chat::voice_turn(s, model, system, messages, tools).await,
     }
 }
 
@@ -147,21 +180,19 @@ impl Brain {
         // choice to make and one place to make it. Anthropic keeps claude.rs;
         // every OpenAI-compatible provider goes through openai_compat, which
         // answers in the same shape, tool calls included.
-        let (provider, chat_model) = app
+        let (backend, chat_model) = app
             .try_state::<crate::Shared>()
             .map(|s| {
                 let st = s.settings.lock().unwrap();
-                (st.chat_provider.clone(), crate::chat::model_for(&st, &st.chat_provider))
+                (Backend::of(&st), crate::chat::model_for(&st, &st.chat_provider))
             })
-            .unwrap_or_default();
-        let compat = crate::openai_compat::provider(&provider);
-        log_provider(compat.map_or("Claude", |p| p.name));
+            .unwrap_or((Backend::Claude, String::new()));
+        log_provider(backend.name());
         // On Anthropic: the cheap fast model first, the chat's as a fallback.
         // Anywhere else `claude-haiku-4-5` names nothing — another provider has
         // its own catalogue — so the configured model goes first and alone,
         // otherwise every single turn pays for a request that can only fail.
-        let anthropic = compat.is_none() && !crate::claude::on_gateway();
-        let (first, second) = if anthropic {
+        let (first, second) = if matches!(backend, Backend::Claude) && !crate::claude::on_gateway() {
             (FAST_MODEL.to_string(), chat_model)
         } else {
             (chat_model, String::new())
@@ -170,11 +201,11 @@ impl Brain {
         let mut spoken = String::new();
         for _ in 0..5 {
             let turn = tauri::async_runtime::block_on(async {
-                match one_turn(compat, &first, &system, &self.messages, &tools).await {
+                match one_turn(&backend, &first, &system, &self.messages, &tools).await {
                     Ok(v) => Ok(v),
                     Err(err) if !second.is_empty() => {
                         crate::log::line(format!("voice: {err}; the chat's model instead"));
-                        one_turn(compat, &second, &system, &self.messages, &tools).await
+                        one_turn(&backend, &second, &system, &self.messages, &tools).await
                     }
                     Err(err) => Err(err),
                 }
@@ -265,6 +296,40 @@ mod tests {
     fn markdown_and_citations_are_not_read_aloud() {
         assert_eq!(spoken_text("**Done** — Stripe [1] is in the island."), "Done — Stripe is in the island.");
         assert_eq!(spoken_text("  Il fait  20 °C à Bordeaux. "), "Il fait 20 °C à Bordeaux.");
+    }
+
+    /// The routing decision, which is the whole of the voice's provider choice.
+    /// It used to be « Anthropic, always », and that is why a key belonging to
+    /// OpenRouter spent a week being refused by api.anthropic.com.
+    #[test]
+    fn the_backend_follows_the_chat_provider() {
+        let mut s = crate::settings::Settings::default();
+
+        s.chat_provider = "openrouter".into();
+        assert!(matches!(Backend::of(&s), Backend::Cloud(p) if p.id == "openrouter"));
+
+        s.chat_provider = "ollama".into();
+        s.ollama_url = "http://127.0.0.1:11434".into();
+        assert!(matches!(Backend::of(&s), Backend::Local(ref srv) if srv.id == "ollama"));
+
+        s.chat_provider = "anthropic".into();
+        assert!(matches!(Backend::of(&s), Backend::Claude));
+
+        // An id nobody knows must not quietly become a cloud provider: Claude
+        // is the one backend whose failure says so plainly.
+        s.chat_provider = "une-chose-inconnue".into();
+        assert!(matches!(Backend::of(&s), Backend::Claude));
+    }
+
+    #[test]
+    fn each_backend_says_its_own_name_for_the_log() {
+        let mut s = crate::settings::Settings::default();
+        s.chat_provider = "openrouter".into();
+        assert_eq!(Backend::of(&s).name(), "OpenRouter");
+        s.chat_provider = "ollama".into();
+        s.ollama_url = "http://127.0.0.1:11434".into();
+        assert_eq!(Backend::of(&s).name(), "Ollama");
+        assert_eq!(Backend::Claude.name(), "Claude");
     }
 
     #[test]

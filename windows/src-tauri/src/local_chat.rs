@@ -294,6 +294,50 @@ pub async fn send_with(
     Ok(ChatReply { text: answer })
 }
 
+// ── « OK Wings » with tools ───────────────────────────────────────────────────
+
+/// One turn of the voice's conversation with tools, answered in Anthropic's
+/// shape. The translation is openai_compat's — a model server speaks the same
+/// chat-completions API, so the quirks live in one place and only the transport
+/// differs here: this address, this server's bearer, this server's error words.
+///
+/// Not streamed: the voice says the whole answer at once, and a tool call has
+/// to arrive whole before it can be run.
+pub async fn voice_turn(
+    server: &Server,
+    model: &str,
+    system: &str,
+    messages: &[Value],
+    tools: &[Value],
+) -> Result<Value, String> {
+    let base = base_url(server)?;
+    if model.is_empty() {
+        return Err(t("Pick a model above the chat box first."));
+    }
+    let body = json!({
+        "model": model,
+        "messages": crate::openai_compat::messages_for_openai(system, messages),
+        "tools": crate::openai_compat::tools_for_openai(tools),
+        "stream": false,
+        "max_tokens": 1024,
+    });
+    let response = net::client(&base, Duration::from_secs(120))?
+        .post(net::join(&base, "v1/chat/completions"))
+        .header("Authorization", bearer(server.key.as_deref()))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| unreachable(&base))?;
+    let status = response.status();
+    if !status.is_success() {
+        let detail = net::read_capped(response, net::MAX_ERROR_BODY).await.unwrap_or_default();
+        return Err(format!("{} {status}: {}", t(server.name), net::error_detail(&detail)));
+    }
+    let bytes = net::read_capped(response, net::MAX_BODY).await?;
+    let json: Value = serde_json::from_slice(&bytes).map_err(|e| tf("Bad API response: {error}", &[("error", &e.to_string())]))?;
+    Ok(crate::openai_compat::turn_from_openai(&json))
+}
+
 // ── Streaming ─────────────────────────────────────────────────────────────────
 
 /// One server-sent event line: `Some(Ok(text))` for a content delta,
