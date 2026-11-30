@@ -27,7 +27,15 @@ function quote(text: string): string {
   return flat.length > SHOWN_SELECTION ? `${flat.slice(0, SHOWN_SELECTION)}…` : flat;
 }
 
+/**
+ * True once there is something to read. Until then the bubble stays put even
+ * when the user clicks back to their work: the answer takes as long as their
+ * model takes, and losing it to a stray click would be the worst of both.
+ */
+let answered = false;
+
 function draw(view: BubbleView) {
+  answered = Boolean(view.answer || view.trouble);
   clear(root);
   const card = h("div", { class: "card" });
   if (view.selection) {
@@ -56,6 +64,12 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("mousedown", (e) => {
   if (!(e.target as Element | null)?.closest(".card")) close();
+});
+// Clicked back into their own work: once the answer is there, the bubble has
+// said what it had to say and gets out of the way. Escape would not reach it
+// any more anyway — the window no longer has the keyboard.
+window.addEventListener("blur", () => {
+  if (answered) close();
 });
 
 void onEvent<BubbleView>("bubble", draw);

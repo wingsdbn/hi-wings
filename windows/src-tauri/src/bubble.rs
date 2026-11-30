@@ -42,6 +42,24 @@ static BUSY: AtomicBool = AtomicBool::new(false);
 /// the real handle — and there is exactly one of those.
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
+/// Holds `BUSY` for as long as a question is in flight and gives it back on
+/// the way out — including if the turn panics, which would otherwise leave
+/// the shortcut dead until hi-wings is restarted.
+struct Busy;
+
+impl Busy {
+    /// None while another question is still in flight.
+    fn take() -> Option<Busy> {
+        (!BUSY.swap(true, Ordering::SeqCst)).then_some(Busy)
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        BUSY.store(false, Ordering::SeqCst);
+    }
+}
+
 /// What the page shows. Sent whole on every change, like the pill's state.
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -101,23 +119,17 @@ pub fn setup(app: &AppHandle) {
 /// window appearing to say "nothing selected" would be worse than silence.
 pub fn ask() {
     let Some(app) = APP.get().cloned() else { return };
-    if BUSY.swap(true, Ordering::SeqCst) {
-        return;
-    }
+    let Some(busy) = Busy::take() else { return };
     std::thread::spawn(move || {
+        let _busy = busy;
         let selection = crate::flow::paste::read_selection().map(|s| clip(&s));
-        let Some(selection) = selection.filter(|s| !s.trim().is_empty()) else {
-            BUSY.store(false, Ordering::SeqCst);
-            return;
-        };
+        let Some(selection) = selection.filter(|s| !s.trim().is_empty()) else { return };
         if let Err(err) = open(&app, &selection) {
             crate::log::line(format!("bubble: {err}"));
-            BUSY.store(false, Ordering::SeqCst);
             return;
         }
         let view = answer(&app, &selection);
         show(&app, &view);
-        BUSY.store(false, Ordering::SeqCst);
     });
 }
 
@@ -208,6 +220,26 @@ pub fn bubble_close(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shortcut_comes_back_even_when_a_turn_falls_over() {
+        assert!(!BUSY.load(Ordering::SeqCst));
+        {
+            let _busy = Busy::take().expect("free to start");
+            assert!(BUSY.load(Ordering::SeqCst));
+            assert!(Busy::take().is_none(), "a second press does nothing while one is in flight");
+        }
+        assert!(!BUSY.load(Ordering::SeqCst), "given back on the way out");
+        // And a thread that panics gives it back too, which is the whole point.
+        let panicked = std::thread::spawn(|| {
+            let _busy = Busy::take().expect("free again");
+            panic!("the turn fell over");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(!BUSY.load(Ordering::SeqCst), "a panic must not leave the bubble dead");
+        assert!(Busy::take().is_some());
+    }
 
     #[test]
     fn a_long_selection_is_clipped_and_never_cut_mid_character() {
