@@ -25,7 +25,10 @@ use crate::chat::{self, Chat};
 pub const LABEL: &str = "bubble";
 /// Logical size. Tall enough for a paragraph, small enough to stay out of the way.
 const SIZE: (f64, f64) = (420.0, 280.0);
-/// Where the hidden window waits, like the pill's.
+/// Where the window waits while it is not wanted. On Windows it stays
+/// *visible* there rather than hidden, exactly as the Flow pill does: a
+/// hidden WebView2 stops running, so the page misses the events sent to it —
+/// which is why the first bubbles opened empty and stayed on three dots.
 const PARKED: (i32, i32) = (-32000, -32000);
 /// How far from the pointer the bubble sits, in physical pixels.
 const GAP: i32 = 18;
@@ -105,7 +108,7 @@ pub fn setup(app: &AppHandle) {
         .closable(false)
         .disable_drag_drop_handler()
         .position(PARKED.0 as f64, PARKED.1 as f64)
-        .visible(false);
+        .visible(cfg!(windows));
     match builder.build() {
         Ok(_) => crate::log::line("bubble: ready"),
         Err(err) => crate::log::line(format!("bubble: no window ({err})")),
@@ -203,9 +206,20 @@ fn answer(app: &AppHandle, selection: &str) -> BubbleView {
     };
     let settings = shared.settings.lock().unwrap().clone();
     crate::log::line(format!("bubble: asking {}", settings.chat_provider));
-    let chat = Chat::default();
     let query = format!("{ABOUT_SELECTION}\n\n---\n{selection}");
-    let turn = tauri::async_runtime::block_on(chat::send(app, &chat, &settings, query, None));
+
+    // The turn runs on Tauri's own async runtime and the answer comes back
+    // through a channel. `block_on` from this plain thread looked simpler and
+    // hung for ever: it waited on a future nothing was polling, so not one
+    // request ever left for the provider, and the bubble sat on its three
+    // dots. The island never hit this — a Tauri command is already async.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let chat = Chat::default();
+        let _ = tx.send(chat::send(&app, &chat, &settings, query, None).await);
+    });
+    let turn = rx.recv().unwrap_or_else(|_| Err(crate::i18n::t("No response text.")));
     match turn {
         Ok(reply) => BubbleView { selection: selection.to_string(), answer: reply.text, trouble: String::new() },
         Err(err) => trouble(selection, err),
@@ -220,8 +234,12 @@ fn trouble(selection: &str, text: String) -> BubbleView {
 #[tauri::command]
 pub fn bubble_close(app: AppHandle) {
     if let Some(win) = app.get_webview_window(LABEL) {
-        let _ = win.hide();
+        // Parked rather than hidden on Windows, so the page keeps running and
+        // is listening when the next bubble opens.
         let _ = win.set_position(PhysicalPosition::new(PARKED.0, PARKED.1));
+        if !cfg!(windows) {
+            let _ = win.hide();
+        }
     }
 }
 
