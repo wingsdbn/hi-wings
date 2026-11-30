@@ -199,6 +199,13 @@ export interface PhoneLinkQuestion {
   questions: { question: string; options: { label: string; description: string }[]; multiSelect: boolean }[];
 }
 
+/** One thing hi-wings remembers, as the model wrote it. */
+export interface MemoryFact {
+  text: string;
+  /** Seconds since 1970, when it was first learned. */
+  at: number;
+}
+
 export interface PhoneAnswersStatus {
   enabled: boolean;
 }
@@ -209,6 +216,11 @@ export const Bridge = {
   setSystemLanguages: (languages: string[]) => call<void>("set_system_languages", { languages }),
 
   saveSettings: (settings: Settings) => call<void>("save_settings", { settings }),
+
+  /** What hi-wings has kept about the user, newest first (memory.rs). */
+  memoryList: () => call<MemoryFact[]>("memory_list"),
+  memoryForget: (text: string) => call<void>("memory_forget", { text }),
+  memoryClear: () => call<void>("memory_clear"),
 
   /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
   /** Folds the window to `width`×`height` (the closed island) or grows it back to the panel. */

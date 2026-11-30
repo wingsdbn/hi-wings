@@ -4,7 +4,7 @@
 // island's settings are drawn here, one Notch page at a time.
 
 import "./settings.css";
-import { Bridge, onEvent, type HookPreview, type HookStatus, type ShortcutsReport, type SubscriptionStatus } from "../core/bridge";
+import { Bridge, onEvent, type HookPreview, type HookStatus, type MemoryFact, type ShortcutsReport, type SubscriptionStatus } from "../core/bridge";
 import { CUSTOM_SERVER_KEY, providerDef, urlExposure } from "../core/providers";
 import {
   ISLAND_SHORTCUTS, SHORTCUTS, SHORTCUT_TEXT, activeKeys, displayKeys, duplicates, effective,
@@ -655,6 +655,50 @@ function personaSection(): HTMLElement {
     h("div", { class: "hint", text: t("What hi-wings should know about you, and how you want it to answer. Added to the chat and to the voice.") }),
     area,
     h("div", { class: "row", style: "justify-content:flex-end" }, saveBtn, dotEl),
+  );
+}
+
+/**
+ * What the model kept about the user (memory.rs). The list is always redrawn
+ * from the file rather than from what the panel believes: a removal that
+ * failed then shows the fact still there, instead of hiding it.
+ */
+function memorySection(): HTMLElement {
+  const list = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
+  const footer = h("div", { class: "row", style: "justify-content:flex-end" });
+  const reload = () => void Bridge.memoryList().then((facts) => draw(facts ?? []), () => draw([]));
+  const draw = (facts: MemoryFact[]) => {
+    clear(list);
+    clear(footer);
+    if (facts.length === 0) {
+      list.append(h("div", { class: "hint", text: t("Nothing yet — it starts keeping things as you talk to it.") }));
+      return;
+    }
+    for (const fact of facts) {
+      const removeBtn = h("button", { text: CHAT_STRINGS.remove });
+      removeBtn.addEventListener("click", () => void Bridge.memoryForget(fact.text).then(reload, reload));
+      list.append(h(
+        "div",
+        { class: "row" },
+        h("span", { text: fact.text, style: "flex:1 1 auto;min-width:0" }),
+        removeBtn,
+      ));
+    }
+    const clearBtn = h("button", { class: "danger", text: t("Forget everything") });
+    clearBtn.addEventListener("click", () => void Bridge.memoryClear().then(reload, reload));
+    footer.append(clearBtn);
+  };
+  reload();
+  return h(
+    "section",
+    {},
+    h("h2", {}, h("span", { text: t("What hi-wings remembers") })),
+    h("div", {
+      class: "hint",
+      text: t("Facts it wrote down itself as you talked, newest first. Remove any that are wrong: it will not use them again."),
+    }),
+    list,
+    footer,
   );
 }
 
@@ -1579,7 +1623,7 @@ async function render() {
     general: () => [generalSection()],
     pills: () => [activePillsSection(connected)],
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection()],
+    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection(), memorySection()],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
     phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
     shortcuts: () => [shortcutsSection(shortcutReport)],

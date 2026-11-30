@@ -45,6 +45,23 @@ contributors who wrote that code.
   OpenAI's. So the assistant that "worked very well" was answering from Zhipu
   all along. `glm-4-flash` is free and calls tools — verified from this
   machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
+- **hi-wings remembers you between conversations.** Every chat began with a
+  blank slate: the conversation lived in memory only, so closing the island
+  forgot it, and nothing survived to the next one. A model that learns
+  something worth keeping — your machine, your tools, a preference, a decision
+  you made — now ends its reply with a line of its own,
+  `[[remember: …]]`, which is cut out before the answer reaches the screen or
+  the speech and kept in `memory.json` instead. The facts that have words in
+  common with your next question come back in the system prompt, newest first
+  within a budget, so hi-wings opens a conversation already knowing who it is
+  talking to. It works the same whoever answers, local models and the CLI
+  relays included, because the marker is plain text and costs no second
+  request. No index, no database and no embedding model: four hundred short
+  lines are read straight through. Settings → Chat → *What hi-wings remembers*
+  lists them, and removes the ones that are wrong. The file never leaves the
+  machine, except as the lines sent to whichever model answers — which is
+  where they came from.
+
 - **Your own instructions, in Settings → Chat.** hi-wings said the same thing
   about itself to everyone, and there was nowhere to tell it who you are or how
   you want it to answer. A text box now holds that, and it rides with every

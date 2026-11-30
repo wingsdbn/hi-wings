@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use tauri::AppHandle;
 
 use crate::settings::Settings;
-use crate::{claude, cli_relay, local_chat, openai_compat, secrets};
+use crate::{claude, cli_relay, local_chat, memory, openai_compat, secrets};
 
 pub const ANTHROPIC: &str = "anthropic";
 
@@ -113,9 +113,10 @@ impl Chat {
 
 /// Plume's instructions. Greets the user by their first name when the account
 /// has one worth using (identity.rs), and only claims web search where the
-/// provider runs it (Claude).
-pub fn system_prompt(web_search: bool) -> String {
-    let base = with_persona(system_prompt_for(crate::identity::first_name(), web_search));
+/// provider runs it (Claude). `question` is what the user just asked: the
+/// memory carries back the facts that have something to do with it.
+pub fn system_prompt(web_search: bool, question: &str) -> String {
+    let base = with_user(system_prompt_for(crate::identity::first_name(), web_search), question);
     // The chat's Mail switch is on for this turn: how to write a mail plan.
     if crate::mail::MAIL_TURN.load(std::sync::atomic::Ordering::Relaxed) {
         return base + crate::mail::plan::INSTRUCTIONS;
@@ -123,18 +124,20 @@ pub fn system_prompt(web_search: bool) -> String {
     base
 }
 
-/// `base` followed by the user's own instructions, when they wrote any.
-/// Theirs come last, so they win over what hi-wings says about itself.
-pub fn with_persona(base: String) -> String {
+/// `base`, then what hi-wings knows about the user: how to keep a fact
+/// (memory.rs), the facts worth carrying for `question`, and the user's own
+/// instructions. Theirs come last, so they win over everything above.
+pub fn with_user(base: String, question: &str) -> String {
+    let mut out = base;
+    out.push_str(memory::INSTRUCTIONS);
+    out.push_str(&memory::recall(question));
     let persona = crate::settings::load().persona;
     let persona = persona.trim();
-    if persona.is_empty() {
-        return base;
+    if !persona.is_empty() {
+        out.push_str("\n\nThe user wrote these instructions. Follow them over anything above:\n");
+        out.push_str(persona);
     }
-    format!("{base}
-
-The user wrote these instructions. Follow them over anything above:
-{persona}")
+    out
 }
 
 fn system_prompt_for(first_name: Option<&str>, web_search: bool) -> String {
@@ -215,8 +218,21 @@ fn is_inside(dir: &std::path::Path, path: &std::path::Path) -> bool {
         && std::fs::symlink_metadata(&file).map(|m| m.is_file()).unwrap_or(false)
 }
 
-/// One chat turn with the provider chosen in the settings.
+/// One chat turn with the provider chosen in the settings. Whatever the model
+/// asked to remember is taken out of the answer here, so it never reaches the
+/// screen whichever provider wrote it.
 pub async fn send(
+    app: &AppHandle,
+    chat: &Chat,
+    settings: &Settings,
+    query: String,
+    context: Option<ChatContext>,
+) -> Result<ChatReply, String> {
+    let reply = dispatch(app, chat, settings, query, context).await?;
+    Ok(ChatReply { text: memory::harvest(&reply.text) })
+}
+
+async fn dispatch(
     app: &AppHandle,
     chat: &Chat,
     settings: &Settings,
@@ -245,6 +261,18 @@ pub async fn send(
 /// [`send`], with no file or window context and no `AppHandle`. `on_delta` gets the streamed
 /// text so far, which only the model servers produce; the cloud providers answer all at once.
 pub async fn send_for_phone(
+    settings: &Settings,
+    chat: &Chat,
+    provider: &str,
+    model: &str,
+    query: String,
+    on_delta: impl FnMut(String),
+) -> Result<ChatReply, String> {
+    let reply = dispatch_for_phone(settings, chat, provider, model, query, on_delta).await?;
+    Ok(ChatReply { text: memory::harvest(&reply.text) })
+}
+
+async fn dispatch_for_phone(
     settings: &Settings,
     chat: &Chat,
     provider: &str,

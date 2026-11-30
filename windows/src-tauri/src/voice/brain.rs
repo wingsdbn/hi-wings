@@ -179,7 +179,7 @@ impl Brain {
         self.messages.push(json!({ "role": "user", "content": transcript }));
         self.trim();
         let pills = super::ask_island(app, "pills", json!({ "action": "list" })).unwrap_or_default();
-        let system = crate::chat::with_persona(system_prompt(&pills));
+        let system = crate::chat::with_user(system_prompt(&pills), transcript);
         let tools = tools();
         // Who answers is whoever the user picked for the chat, so there is one
         // choice to make and one place to make it. Anthropic keeps claude.rs;
@@ -251,7 +251,7 @@ impl Brain {
             spoken.clear();
         }
         self.repair();
-        Some(Reply { text: spoken_text(&spoken), acted, trouble: String::new() })
+        Some(Reply { text: spoken_text(&crate::memory::harvest(&spoken)), acted, trouble: String::new() })
     }
 
     /// Keeps the last exchanges, never cutting between a tool call and its result.

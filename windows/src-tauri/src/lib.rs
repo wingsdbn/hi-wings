@@ -25,6 +25,7 @@ mod launch;
 mod local_chat;
 mod log;
 mod mail;
+mod memory;
 mod net;
 mod notes;
 mod openai_compat;
@@ -912,6 +913,9 @@ pub fn run() {
             mail::mail_plan_test,
             mail::mail_plan_start,
             mail::mail_plan_cancel,
+            memory::memory_list,
+            memory::memory_forget,
+            memory::memory_clear,
             save_settings,
             set_system_languages,
             set_collapsed,

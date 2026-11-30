@@ -1696,6 +1696,21 @@
       "ko": "모든 내용은 이 컴퓨터에만 남아요. 녹음 중이라고 통화 상대에게 꼭 알려 주세요!",
       "ja": "すべてこのパソコンに残ります。通話の参加者に録音していることを伝えてください。"
     },
+    "Facts it wrote down itself as you talked, newest first. Remove any that are wrong: it will not use them again.": {
+      "fr": "Les faits qu'il a notés lui-même au fil des conversations, le plus récent d'abord. Retire ceux qui sont faux : il ne s'en servira plus.",
+      "es": "Datos que anotó por sí mismo mientras hablabais, el más reciente primero. Quita los que estén mal: dejará de usarlos.",
+      "pt-BR": "Fatos que ele mesmo anotou durante as conversas, do mais recente ao mais antigo. Remova os que estiverem errados: ele deixará de usá-los.",
+      "de": "Fakten, die es sich beim Gespräch selbst notiert hat, die neuesten zuerst. Entferne falsche: dann nutzt es sie nicht mehr.",
+      "tr": "Konuşurken kendi kendine not ettiği bilgiler, en yenisi en üstte. Yanlış olanları kaldır: artık kullanmaz.",
+      "id": "Fakta yang dicatatnya sendiri selama percakapan, yang terbaru di atas. Hapus yang salah: ia tidak akan memakainya lagi.",
+      "ru": "Факты, которые он сам записал по ходу разговоров, сначала новые. Удалите неверные: он больше не будет их использовать.",
+      "zh-Hans": "它在交谈中自己记下的事实，最新的在前。删掉不对的，它就不会再用。",
+      "ja": "会話のなかで自分で書き留めた事実です。新しいものが先。間違っているものは削除すれば、もう使いません。",
+      "ko": "대화하면서 스스로 적어 둔 사실입니다. 최근 것이 먼저. 틀린 것은 지우면 다시 쓰지 않습니다.",
+      "hi": "बातचीत के दौरान इसने खुद लिखे तथ्य, नया पहले। गलत वाले हटा दें: वह फिर उनका इस्तेमाल नहीं करेगा।",
+      "bn": "কথা বলার সময় সে নিজেই লিখে রাখা তথ্য, নতুনগুলো আগে। ভুলগুলো সরিয়ে দিন: সে আর সেগুলো ব্যবহার করবে না।",
+      "ar": "حقائق كتبها بنفسه أثناء حديثكما، الأحدث أولاً. أزل الخطأ منها فلن يستخدمه بعد ذلك."
+    },
     "Female": {
       "zh-Hans": "女声",
       "hi": "महिला",
@@ -1740,6 +1755,21 @@
       "tr": "Klasörler henüz bırakılamıyor.",
       "ko": "폴더는 아직 놓을 수 없어요.",
       "ja": "フォルダはまだドロップできません。"
+    },
+    "Forget everything": {
+      "fr": "Tout oublier",
+      "es": "Olvidarlo todo",
+      "pt-BR": "Esquecer tudo",
+      "de": "Alles vergessen",
+      "tr": "Hepsini unut",
+      "id": "Lupakan semua",
+      "ru": "Забыть всё",
+      "zh-Hans": "全部忘记",
+      "ja": "すべて忘れる",
+      "ko": "모두 잊기",
+      "hi": "सब भूल जाओ",
+      "bn": "সব ভুলে যাও",
+      "ar": "نسيان الكل"
     },
     "Friday": {
       "zh-Hans": "星期五",
@@ -3210,6 +3240,21 @@
       "tr": "Hiçbir veri bilgisayarından çıkmaz: sunucu bu bilgisayarda çalışır.",
       "ko": "PC 밖으로는 아무것도 안 나가요. 서버가 이 컴퓨터에서 돌아가요.",
       "ja": "何も PC の外に出ません：サーバーはこのパソコンで動いています。"
+    },
+    "Nothing yet — it starts keeping things as you talk to it.": {
+      "fr": "Rien encore — il commencera à retenir au fil de vos échanges.",
+      "es": "Todavía nada: empezará a recordar a medida que habléis.",
+      "pt-BR": "Ainda nada — ele começa a guardar conforme vocês conversam.",
+      "de": "Noch nichts — es fängt an, sich Dinge zu merken, während ihr redet.",
+      "tr": "Henüz bir şey yok — konuştukça aklında tutmaya başlar.",
+      "id": "Belum ada — ia mulai mengingat sambil kalian bicara.",
+      "ru": "Пока ничего — он начнёт запоминать по ходу разговоров.",
+      "zh-Hans": "还没有——你们聊着，它就会开始记。",
+      "ja": "まだ何もありません。話していくうちに覚えていきます。",
+      "ko": "아직 없습니다 — 이야기를 나누면서 기억하기 시작합니다.",
+      "hi": "अभी कुछ नहीं — बातचीत के साथ वह याद रखना शुरू करेगा।",
+      "bn": "এখনও কিছু নেই — কথা বলতে বলতে সে মনে রাখা শুরু করবে।",
+      "ar": "لا شيء بعد — سيبدأ بالتذكر مع حديثكما."
     },
     "Nothing, just the island": {
       "zh-Hans": "什么都不显示，只留灵动岛",
@@ -6045,6 +6090,21 @@
       "tr": "Çarşamba",
       "ko": "수요일",
       "ja": "水曜日"
+    },
+    "What hi-wings remembers": {
+      "fr": "Ce que hi-wings retient",
+      "es": "Lo que hi-wings recuerda",
+      "pt-BR": "O que o hi-wings guarda",
+      "de": "Was sich hi-wings merkt",
+      "tr": "hi-wings'in hatırladıkları",
+      "id": "Yang diingat hi-wings",
+      "ru": "Что hi-wings помнит",
+      "zh-Hans": "hi-wings 记住的事",
+      "ja": "hi-wings が覚えていること",
+      "ko": "hi-wings가 기억하는 것",
+      "hi": "hi-wings को क्या याद है",
+      "bn": "hi-wings যা মনে রাখে",
+      "ar": "ما يتذكره hi-wings"
     },
     "What hi-wings should know about you, and how you want it to answer. Added to the chat and to the voice.": {
       "fr": "Ce que hi-wings doit savoir de toi, et comment tu veux qu'il réponde. Ajouté au chat et à la voix.",

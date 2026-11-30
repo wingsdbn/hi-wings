@@ -283,7 +283,7 @@ pub async fn send_with(
     }
     let turn = chat.begin(server.id);
     let user = json!({ "role": "user", "content": user_text(turn.first, context.as_ref(), &query) });
-    let body = request_body(model, &chat::system_prompt(false), &turn.history, &user);
+    let body = request_body(model, &chat::system_prompt(false, &query), &turn.history, &user);
 
     let answer = stream(&base, server.key.as_deref(), model, &body, on_delta).await?;
     if answer.is_empty() {
@@ -372,7 +372,14 @@ fn filter_thinking_blocks(text: &str) -> String {
 /// everything after a block that has not been closed yet.
 fn progressive_filter(text: &str) -> String {
     let cleaned = filter_thinking_blocks(text);
-    match cleaned.find("<think>") {
+    // Stop at whichever comes first: a thinking block still being written, or
+    // a memory marker, which the user never sees at all (memory.rs). Without
+    // this the marker would show for a moment and then be taken back.
+    let cut = [cleaned.find("<think>"), cleaned.find(crate::memory::MARKER_START)]
+        .into_iter()
+        .flatten()
+        .min();
+    match cut {
         Some(at) => cleaned[..at].trim().to_string(),
         None => cleaned,
     }
@@ -477,6 +484,13 @@ mod tests {
         assert_eq!(progressive_filter("<think>done</think>Visible <think>again"), "Visible");
         // A tag that is only half written is not a block yet.
         assert_eq!(progressive_filter("text <thi"), "text <thi");
+        // A memory marker is never shown, not even while it is being written.
+        assert_eq!(progressive_filter("Bonjour David.
+
+[[remember: he"), "Bonjour David.");
+        assert_eq!(progressive_filter("Done.
+[[remember: a fact]]"), "Done.");
+        assert_eq!(progressive_filter("See [the docs](x) for that."), "See [the docs](x) for that.");
     }
 
     #[test]
