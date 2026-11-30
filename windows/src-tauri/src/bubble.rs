@@ -123,12 +123,19 @@ pub fn ask() {
     std::thread::spawn(move || {
         let _busy = busy;
         let selection = crate::flow::paste::read_selection().map(|s| clip(&s));
-        let Some(selection) = selection.filter(|s| !s.trim().is_empty()) else { return };
+        let Some(selection) = selection.filter(|s| !s.trim().is_empty()) else {
+            crate::log::line("bubble: nothing selected");
+            return;
+        };
+        crate::log::line(format!("bubble: {} characters selected", selection.chars().count()));
         if let Err(err) = open(&app, &selection) {
             crate::log::line(format!("bubble: {err}"));
             return;
         }
+        let started = std::time::Instant::now();
         let view = answer(&app, &selection);
+        let outcome = if view.trouble.is_empty() { "answered" } else { &view.trouble };
+        crate::log::line(format!("bubble: {outcome} in {:.1}s", started.elapsed().as_secs_f32()));
         show(&app, &view);
     });
 }
@@ -195,6 +202,7 @@ fn answer(app: &AppHandle, selection: &str) -> BubbleView {
         return trouble(selection, crate::i18n::t("hi-wings is still starting."));
     };
     let settings = shared.settings.lock().unwrap().clone();
+    crate::log::line(format!("bubble: asking {}", settings.chat_provider));
     let chat = Chat::default();
     let query = format!("{ABOUT_SELECTION}\n\n---\n{selection}");
     let turn = tauri::async_runtime::block_on(chat::send(app, &chat, &settings, query, None));
