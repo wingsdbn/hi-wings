@@ -21,7 +21,10 @@ Raillé, whose source code is MIT and whose licence invites exactly this:
 > If you fork Coucou to ship your own app, that's welcome under the MIT
 > License: just give it **your own name, icon, character and sounds**.
 
-So hi-wings has its own. The name “Coucou”, the Mochi character, Coucou's icon
+So hi-wings has its own: the app is **hi-wings**, and the creature at the top
+of the screen is **Plume** — one feather of the wings, and the name the
+assistant answers to in the chat and in the voice alike.
+The name “Coucou”, the Mochi character, Coucou's icon
 and Coucou's 28 recorded sounds remain the property of Louis Raillé and are
 **not** in this repository: none of them was carried over. What was kept is the
 MIT code, Louis Raillé's copyright on it, and the visual grammar that is not

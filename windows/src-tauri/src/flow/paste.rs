@@ -74,9 +74,16 @@ pub fn paste(text: &str, shift: bool) -> Outcome {
 
 // ── Reading what the user has selected ────────────────────────────────────────
 
-/// How long to give the app in front to answer Ctrl+C before reading.
+/// How often to look at the clipboard after Ctrl+C, and for how long in all.
+/// An application answers the keystroke when it gets round to it, and while
+/// it is writing, the clipboard is locked and cannot be read at all: waiting
+/// a guessed 120 ms and reading once gave nothing on a webview, which is how
+/// this was found. Asking again until it changes costs nothing when the app
+/// is quick, and still works when it is not.
 #[cfg(windows)]
-const COPY_WAIT: Duration = Duration::from_millis(120);
+const COPY_STEP: Duration = Duration::from_millis(60);
+#[cfg(windows)]
+const COPY_TRIES: usize = 20;
 
 /// The text selected in whatever application is in front, or none when there
 /// is no selection to read.
@@ -93,21 +100,28 @@ pub fn read_selection() -> Option<String> {
         crate::log::line(format!("flow: copy keystroke failed: {err}"));
         return None;
     }
-    std::thread::sleep(COPY_WAIT);
-    let now = with_clipboard(|c| c.get_text().ok()).flatten();
-    let taken = match (&now, &previous) {
-        // Nothing was selected: the clipboard still holds what it held.
-        (Some(now), Some(before)) if now == before => None,
-        (Some(now), _) if !now.trim().is_empty() => Some(now.clone()),
-        _ => None,
-    };
-    // Whatever happened, the user's clipboard goes back to what it was.
-    if let Some(previous) = previous {
-        if taken.is_some() {
-            with_clipboard(|c| set_text(c, &previous).ok());
-        }
+    let taken = wait_for_copy(previous.as_deref());
+    // Only something copied needs putting back: with nothing selected the
+    // clipboard was never touched.
+    if let (Some(previous), true) = (&previous, taken.is_some()) {
+        with_clipboard(|c| set_text(c, previous).ok());
     }
     taken
+}
+
+/// The clipboard once it holds something other than `previous`, or none once
+/// the tries run out — which is what nothing being selected looks like.
+#[cfg(windows)]
+fn wait_for_copy(previous: Option<&str>) -> Option<String> {
+    for _ in 0..COPY_TRIES {
+        std::thread::sleep(COPY_STEP);
+        // A read that fails is the clipboard being written: ask again.
+        let Some(now) = with_clipboard(|c| c.get_text().ok()).flatten() else { continue };
+        if Some(now.as_str()) != previous && !now.trim().is_empty() {
+            return Some(now);
+        }
+    }
+    None
 }
 
 /// On X11 and Wayland the selection is served as it is made (the PRIMARY
