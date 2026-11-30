@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "What hi-wings's windows are allowed to do. Everything that touches the OS goes through hi-wings's own commands.",
-  "windows": ["island", "settings", "plume", "pill"],
+  "windows": ["island", "settings", "plume", "pill", "bubble"],
   "permissions": ["core:default", "autostart:default"]
 }
