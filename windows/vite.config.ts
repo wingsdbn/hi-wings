@@ -65,6 +65,7 @@ export default defineConfig({
         settings: resolve(__dirname, "settings.html"),
         plume: resolve(__dirname, "plume.html"),
         pill: resolve(__dirname, "pill.html"),
+        bubble: resolve(__dirname, "bubble.html"),
       },
       output: {
         // The interface's strings in every language (src/i18n/*.json) make a

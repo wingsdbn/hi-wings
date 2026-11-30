@@ -1,0 +1,112 @@
+/* The bubble's card. The window is transparent: only the card is drawn, with
+   a margin around it so its shadow has somewhere to fall. */
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+#bubble {
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 10px;
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: rgb(28 28 30 / 96%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+  color: #f2f2f7;
+  overflow: hidden;
+}
+
+/* What was taken from the screen, so the user can see it was the right thing. */
+.quote {
+  flex: 0 0 auto;
+  padding-left: 8px;
+  border-left: 2px solid rgb(255 255 255 / 22%);
+  color: #a1a1a6;
+  font-size: 12px;
+  max-height: 3em;
+  overflow: hidden;
+}
+
+.answer {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  user-select: text;
+  cursor: text;
+}
+
+.trouble {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  color: #ff9f9a;
+}
+
+.hint {
+  flex: 0 0 auto;
+  color: #6e6e73;
+  font-size: 11px;
+  text-align: right;
+}
+
+/* Three dots while the answer is being written. */
+.dots {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+
+.dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8e8e93;
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+.dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}

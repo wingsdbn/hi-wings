@@ -69,6 +69,8 @@ pub const ACTIONS: &[ActionDef] = &[
     action("muteToggle", "Ctrl+Alt+S", true, true),
     action("desktopToggle", "Ctrl+Alt+D", true, true),
     action("wardrobeToggle", "Ctrl+Alt+G", true, true),
+    // hi-wings's own, after the Mac's: the bubble over what you have selected.
+    action("askSelection", "Ctrl+Alt+B", true, true),
 ];
 
 pub fn find(id: &str) -> Option<&'static ActionDef> {
@@ -92,6 +94,7 @@ pub fn description(id: &str) -> &'static str {
         "muteToggle" => n_("Mute or unmute Plume"),
         "desktopToggle" => n_("Send Plume to the desktop"),
         "wardrobeToggle" => n_("Open the wardrobe"),
+        "askSelection" => n_("Ask about the selected text"),
         _ => "hi-wings",
     }
 }
@@ -322,7 +325,11 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 /// Hands an action to the island.
 pub fn dispatch<R: Runtime>(app: &AppHandle<R>, action: &str) {
     crate::log::line(format!("shortcut {action}"));
-    if action == "wardrobeToggle" {
+    if action == "askSelection" {
+        // The bubble is Rust's own: it reads the selection and opens its own
+        // window, so the island never hears about it.
+        crate::bubble::ask();
+    } else if action == "wardrobeToggle" {
         let _ = app.emit_to(WINDOW_LABEL, "open-wardrobe", ());
     } else {
         let _ = app.emit_to(WINDOW_LABEL, "shortcut", action.to_string());
@@ -701,7 +708,11 @@ mod tests {
     #[test]
     fn every_mac_action_has_a_default_and_keeps_its_id() {
         let ids: Vec<_> = ACTIONS.iter().map(|a| a.id).collect();
-        assert_eq!(ids, MAC_IDS);
+        // The Mac's come first, in its own order, with its own raw values:
+        // settings.json holds these, so one renamed is a shortcut lost.
+        assert_eq!(&ids[..MAC_IDS.len()], MAC_IDS);
+        // Then hi-wings's own, which the Mac has no equivalent for.
+        assert_eq!(&ids[MAC_IDS.len()..], ["askSelection"]);
     }
 
     // testAllDefaultsHaveModifier

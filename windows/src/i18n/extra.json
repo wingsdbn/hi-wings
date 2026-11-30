@@ -301,6 +301,21 @@
       "ko": "묻기",
       "ja": "質問"
     },
+    "Ask about the selected text": {
+      "fr": "Interroger le texte sélectionné",
+      "es": "Preguntar sobre el texto seleccionado",
+      "pt-BR": "Perguntar sobre o texto selecionado",
+      "de": "Zum markierten Text fragen",
+      "tr": "Seçili metin hakkında sor",
+      "id": "Tanya tentang teks terpilih",
+      "ru": "Спросить о выделенном тексте",
+      "zh-Hans": "就选中的文字提问",
+      "ja": "選択した文章について聞く",
+      "ko": "선택한 글에 대해 묻기",
+      "hi": "चुने हुए पाठ के बारे में पूछें",
+      "bn": "নির্বাচিত লেখা নিয়ে জিজ্ঞাসা করুন",
+      "ar": "اسأل عن النص المحدد"
+    },
     "Ask instead of pasting": {
       "zh-Hans": "提问而不是粘贴",
       "hi": "चिपकाने के बजाय पूछें",
@@ -1680,6 +1695,21 @@
       "tr": "Hata",
       "ko": "오류",
       "ja": "エラー"
+    },
+    "Esc to close": {
+      "fr": "Échap pour fermer",
+      "es": "Esc para cerrar",
+      "pt-BR": "Esc para fechar",
+      "de": "Esc zum Schließen",
+      "tr": "Kapatmak için Esc",
+      "id": "Esc untuk menutup",
+      "ru": "Esc — закрыть",
+      "zh-Hans": "按 Esc 关闭",
+      "ja": "Esc で閉じる",
+      "ko": "Esc로 닫기",
+      "hi": "बंद करने के लिए Esc",
+      "bn": "বন্ধ করতে Esc",
+      "ar": "Esc للإغلاق"
     },
     "Everything stays on this computer. Tell the people in the call that you are recording.": {
       "zh-Hans": "所有内容都留在这台电脑上。请告知通话中的人你正在录音。",
@@ -6675,6 +6705,21 @@
       "tr": "hi-wings, Claude Code oturumlarına bağlı. Araç çağrıları, sorular ve izin istekleri adada görünür; bunları oradan yanıtlayabilirsin.",
       "ko": "hi-wings가 Claude Code 세션에 연결됐어요. 도구 실행, 질문, 권한 요청이 아일랜드에 뜨고, 거기서 바로 답할 수 있어요.",
       "ja": "hi-wings は Claude Code のセッションにつながっています。ツールの呼び出し、質問、許可のリクエストがアイランドに表示され、そこで答えられます。"
+    },
+    "hi-wings is still starting.": {
+      "fr": "hi-wings démarre encore.",
+      "es": "hi-wings aún se está iniciando.",
+      "pt-BR": "o hi-wings ainda está iniciando.",
+      "de": "hi-wings startet noch.",
+      "tr": "hi-wings hâlâ başlıyor.",
+      "id": "hi-wings masih memulai.",
+      "ru": "hi-wings ещё запускается.",
+      "zh-Hans": "hi-wings 还在启动。",
+      "ja": "hi-wings はまだ起動中です。",
+      "ko": "hi-wings가 아직 시작 중입니다.",
+      "hi": "hi-wings अभी शुरू हो रहा है।",
+      "bn": "hi-wings এখনও চালু হচ্ছে।",
+      "ar": "لا يزال hi-wings قيد البدء."
     },
     "hi-wings looks at its own releases on GitHub a few times a day and tells you when one is out. Update it the way you installed it: AppImage, .deb, .rpm or your package manager.": {
       "zh-Hans": "hi-wings 每天会在 GitHub 上查看几次自己的版本，有新版本时告诉你。请用你安装它的方式更新：AppImage、.deb、.rpm 或你的包管理器。",

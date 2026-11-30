@@ -28,6 +28,7 @@ use super::KeyEvent;
 
 const VK_ESCAPE: u32 = 0x1B;
 const VK_V: u16 = 0x56;
+const VK_C: u16 = 0x43;
 const VK_CONTROL: u16 = 0x11;
 const VK_SHIFT_KEY: u16 = 0x10;
 const VK_LSHIFT: u32 = 0xA0;
@@ -256,6 +257,24 @@ fn key_input(vk: u16, up: bool) -> INPUT {
 }
 
 /// Ctrl+V in the app in front. Ctrl+Shift+V for a terminal that wants it.
+/// Ctrl+C in the app in front, to take what the user has selected there.
+/// The twin of `send_paste`: there is no other way to read a selection out of
+/// an application that is not ours.
+pub fn send_copy() -> Result<(), String> {
+    let inputs = [
+        key_input(VK_CONTROL, false),
+        key_input(VK_C, false),
+        key_input(VK_C, true),
+        key_input(VK_CONTROL, true),
+    ];
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    if sent as usize == inputs.len() {
+        Ok(())
+    } else {
+        Err("SendInput refused the keystroke".into())
+    }
+}
+
 pub fn send_paste(shift: bool) -> Result<(), String> {
     let mut inputs = vec![key_input(VK_CONTROL, false)];
     if shift {

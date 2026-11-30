@@ -45,6 +45,22 @@ contributors who wrote that code.
   OpenAI's. So the assistant that "worked very well" was answering from Zhipu
   all along. `glm-4-flash` is free and calls tools — verified from this
   machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
+- **The bubble: what you have selected, answered where you are looking.**
+  Asking about something on screen meant leaving it — copy, open the island,
+  paste, read, go back. Select text in any application and press Ctrl+Alt+B:
+  a small card opens beside the pointer with what it took and then the answer,
+  and Escape or a click elsewhere puts it away. It carries a conversation of
+  its own, so a question about a paragraph never lands in the island's chat,
+  while the memory is the same one — it is the same assistant. Nothing is
+  typed into it: a conversation still belongs in the island.
+  Reading a selection is `flow/paste.rs` in reverse — Ctrl+C, read, and the
+  clipboard put back exactly as it was — and on X11 and Wayland the PRIMARY
+  selection is read without pressing anything or touching the clipboard at
+  all. Nothing selected opens nothing: a window saying "nothing is selected"
+  would be worse than silence. The default is Ctrl+Alt+B, not the Q a bubble
+  suggests, because Ctrl+Alt+Q types "@" on a German keyboard and "/" on a
+  Brazilian one — the project's own test caught it.
+
 - **hi-wings remembers you between conversations.** Every chat began with a
   blank slate: the conversation lived in memory only, so closing the island
   forgot it, and nothing survived to the next one. A model that learns

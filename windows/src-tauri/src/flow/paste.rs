@@ -71,3 +71,52 @@ pub fn paste(text: &str, shift: bool) -> Outcome {
     });
     Outcome::Pasted
 }
+
+// ── Reading what the user has selected ────────────────────────────────────────
+
+/// How long to give the app in front to answer Ctrl+C before reading.
+#[cfg(windows)]
+const COPY_WAIT: Duration = Duration::from_millis(120);
+
+/// The text selected in whatever application is in front, or none when there
+/// is no selection to read.
+///
+/// On Windows there is no way to ask an application what is selected, so this
+/// presses Ctrl+C for the user and puts the clipboard back exactly as it was
+/// — the same care `paste` takes, in the other direction. A copy that changes
+/// nothing means nothing was selected, and nothing is returned: better no
+/// answer than an answer about whatever the user copied an hour ago.
+#[cfg(windows)]
+pub fn read_selection() -> Option<String> {
+    let previous = with_clipboard(|c| c.get_text().ok()).flatten();
+    if let Err(err) = super::os::send_copy() {
+        crate::log::line(format!("flow: copy keystroke failed: {err}"));
+        return None;
+    }
+    std::thread::sleep(COPY_WAIT);
+    let now = with_clipboard(|c| c.get_text().ok()).flatten();
+    let taken = match (&now, &previous) {
+        // Nothing was selected: the clipboard still holds what it held.
+        (Some(now), Some(before)) if now == before => None,
+        (Some(now), _) if !now.trim().is_empty() => Some(now.clone()),
+        _ => None,
+    };
+    // Whatever happened, the user's clipboard goes back to what it was.
+    if let Some(previous) = previous {
+        if taken.is_some() {
+            with_clipboard(|c| set_text(c, &previous).ok());
+        }
+    }
+    taken
+}
+
+/// On X11 and Wayland the selection is served as it is made (the PRIMARY
+/// selection), so it is read without touching the clipboard or pressing
+/// anything.
+#[cfg(target_os = "linux")]
+pub fn read_selection() -> Option<String> {
+    use arboard::{GetExtLinux, LinuxClipboardKind};
+    with_clipboard(|c| c.get().clipboard(LinuxClipboardKind::Primary).text().ok())
+        .flatten()
+        .filter(|t| !t.trim().is_empty())
+}

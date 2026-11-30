@@ -29,6 +29,7 @@ export const SHORTCUT_TEXT = {
   muteToggle: N_("Mute or unmute Plume"),
   desktopToggle: N_("Send Plume to the desktop"),
   wardrobeToggle: N_("Open the wardrobe"),
+  askSelection: N_("Ask about the selected text"),
   island: {
     nextPrev: N_("Next or previous pill"),
     byNumber: N_("Go to pill 1 to 9"),
@@ -45,7 +46,10 @@ export const SHORTCUT_TEXT = {
 
 // ── Actions ───────────────────────────────────────────────────────────────────
 
-/** Mac `ShortcutAction` raw values. Stored in settings.json: never rename one. */
+/**
+ * Mac `ShortcutAction` raw values, then hi-wings's own after them. Stored in
+ * settings.json: never rename one.
+ */
 export type ShortcutId =
   | "toggleIsland"
   | "openChat"
@@ -56,7 +60,9 @@ export type ShortcutId =
   | "prevPill"
   | "muteToggle"
   | "desktopToggle"
-  | "wardrobeToggle";
+  | "wardrobeToggle"
+  // hi-wings's own: the Mac has no bubble over the selection.
+  | "askSelection";
 
 export interface ShortcutDef {
   id: ShortcutId;
@@ -81,6 +87,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   def("muteToggle", "Ctrl+Alt+S", true, true),
   def("desktopToggle", "Ctrl+Alt+D", true, true),
   def("wardrobeToggle", "Ctrl+Alt+G", true, true),
+  def("askSelection", "Ctrl+Alt+B", true, true),
 ];
 
 export interface Binding {

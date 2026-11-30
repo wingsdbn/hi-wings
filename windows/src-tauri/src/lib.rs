@@ -4,6 +4,7 @@ mod agent_hooks;
 mod agents;
 mod agy_approvals;
 mod agy_rules;
+mod bubble;
 mod chat;
 mod claude;
 mod claude_code;
@@ -913,6 +914,7 @@ pub fn run() {
             mail::mail_plan_test,
             mail::mail_plan_start,
             mail::mail_plan_cancel,
+            bubble::bubble_close,
             memory::memory_list,
             memory::memory_forget,
             memory::memory_clear,
@@ -1096,6 +1098,7 @@ pub fn run() {
             // Same rule for Plume's desktop window and the dictation pill.
             desktop::setup(&handle);
             flow::setup(&handle);
+            bubble::setup(&handle);
             notes::setup(&handle);
 
             if let Some(win) = island::window(&handle) {

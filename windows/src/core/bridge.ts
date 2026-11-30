@@ -222,6 +222,9 @@ export const Bridge = {
   memoryForget: (text: string) => call<void>("memory_forget", { text }),
   memoryClear: () => call<void>("memory_clear"),
 
+  /** The bubble over the selection asks to be put away (bubble.rs). */
+  bubbleClose: () => call<void>("bubble_close"),
+
   /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
   /** Folds the window to `width`×`height` (the closed island) or grows it back to the panel. */
   setCollapsed: (collapsed: boolean, width?: number, height?: number) =>
