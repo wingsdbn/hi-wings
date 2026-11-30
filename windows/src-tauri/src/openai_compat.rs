@@ -83,6 +83,28 @@ pub const PROVIDERS: &[Provider] = &[
         max_tokens_field: "max_tokens",
     },
     Provider {
+        id: "deepseek",
+        name: "DeepSeek",
+        base_url: "https://api.deepseek.com/v1",
+        key: "deepseek-api-key",
+        models_path: "models",
+        default_model: "deepseek-chat",
+        not_chat: &["embed"],
+        max_tokens_field: "max_tokens",
+    },
+    Provider {
+        id: "dashscope",
+        name: "Qwen (DashScope)",
+        // Alibaba's OpenAI-compatible mode, as the old WINGS assistant called it.
+        base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        key: "dashscope-api-key",
+        models_path: "models",
+        default_model: "qwen-plus",
+        // DashScope serves images, speech and embeddings from one catalogue.
+        not_chat: &["embedding", "wanx", "paraformer", "cosyvoice", "sambert", "tts", "asr", "ocr"],
+        max_tokens_field: "max_tokens",
+    },
+    Provider {
         id: "openrouter",
         name: "OpenRouter",
         base_url: "https://openrouter.ai/api/v1",

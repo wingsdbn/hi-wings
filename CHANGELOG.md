@@ -39,9 +39,13 @@ contributors who wrote that code.
   Claude rather than quietly becoming something else. The log now names who
   answered, the first time and whenever it changes: not knowing which endpoint
   a turn went to is what made a week of 401s unreadable.
-- **Mistral and Groq.** Two more providers in the chat's picker and in
-  Settings → Chat. Note that Mistral's own platform has no free API tier —
-  its free mode does not include API access — while Groq has a free plan.
+- **Mistral, Groq, DeepSeek and Qwen.** Four more providers in the chat's
+  picker and in Settings → Chat, all of them usable by the voice. The last two
+  come from the WINGS assistant that came before hi-wings, where they appeared
+  three and eight times: DeepSeek and Alibaba's DashScope, in its
+  OpenAI-compatible mode, are what someone studying in China has at hand.
+  Note that Mistral's own platform has no free API tier — its free mode does
+  not include API access — while Groq has a free plan.
 - **« OK Wings » no longer swallows a letter.** "OK Wings ajoute Stripe" became
   "s ajoute Stripe": the matcher accepts a bare "wing", so the single-word
   branch fired before the pair ("wing", "s") and left the stray letter at the
