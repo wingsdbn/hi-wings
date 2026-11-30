@@ -123,7 +123,9 @@ pub const PROVIDERS: &[Provider] = &[
         base_url: "https://openrouter.ai/api/v1",
         key: "openrouter-api-key",
         models_path: "models",
-        default_model: "openrouter/auto",
+        // Never "openrouter/auto": it routes to a paid model, and an account
+        // that never bought credit is refused with 402 after a handful of turns.
+        default_model: "nvidia/nemotron-3.5-super-vl:free",
         not_chat: &[],
         max_tokens_field: "max_tokens",
     },

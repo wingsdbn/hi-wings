@@ -62,7 +62,9 @@ test("the saved model is kept when offered, else a sensible one is picked", () =
   assert.equal(pickModel(google, ["gemini-2.5-pro", "gemini-2.5-flash"], "gone"), "gemini-2.5-flash");
   assert.equal(pickModel(providerDef("openai"), ["gpt-4o", "gpt-5-mini"], "gone"), "gpt-5-mini");
   assert.equal(pickModel(providerDef("ollama"), ["llama3.2", "qwen"], ""), "llama3.2");
-  assert.equal(pickModel(providerDef("openrouter"), ["a/b", "openrouter/auto"], "gone"), "openrouter/auto");
+  // A free model wins over the paid router, whatever OpenRouter offers today.
+  assert.equal(pickModel(providerDef("openrouter"), ["openrouter/auto", "a/b:free"], "gone"), "a/b:free");
+  assert.equal(pickModel(providerDef("openrouter"), ["openrouter/auto"], "openrouter/auto"), "openrouter/auto");
   assert.equal(pickModel(google, [], "x"), null);
 });
 

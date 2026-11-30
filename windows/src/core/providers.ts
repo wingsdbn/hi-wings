@@ -29,7 +29,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
   { id: "anthropic", name: "Anthropic", accent: "#E07950", key: "anthropic-api-key", urlField: null, defaultModel: "claude-opus-5", prefer: "opus" },
   { id: "google", name: "Google", accent: "#4285F4", key: "google-api-key", urlField: null, defaultModel: "gemini-2.0-flash", prefer: "flash" },
   { id: "openai", name: "OpenAI", accent: "#10A37F", key: "openai-api-key", urlField: null, defaultModel: "gpt-4o", prefer: "mini" },
-  { id: "openrouter", name: "OpenRouter", accent: "#6467F2", key: "openrouter-api-key", urlField: null, defaultModel: "openrouter/auto", prefer: null },
+  { id: "openrouter", name: "OpenRouter", accent: "#6467F2", key: "openrouter-api-key", urlField: null, defaultModel: "nvidia/nemotron-3.5-super-vl:free", prefer: ":free" },
   { id: "mistral", name: "Mistral", accent: "#FA520F", key: "mistral-api-key", urlField: null, defaultModel: "mistral-small-latest", prefer: "small" },
   { id: "groq", name: "Groq", accent: "#F55036", key: "groq-api-key", urlField: null, defaultModel: "llama-3.3-70b-versatile", prefer: "versatile" },
   { id: "deepseek", name: "DeepSeek", accent: "#4D6BFE", key: "deepseek-api-key", urlField: null, defaultModel: "deepseek-chat", prefer: "chat" },

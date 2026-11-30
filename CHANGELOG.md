@@ -45,6 +45,14 @@ contributors who wrote that code.
   OpenAI's. So the assistant that "worked very well" was answering from Zhipu
   all along. `glm-4-flash` is free and calls tools — verified from this
   machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
+- **OpenRouter no longer defaults to a model that costs money.** Its default
+  was `openrouter/auto`, the router that picks a paid model: an account that
+  never bought credit is refused with a 402 after three or four turns, and the
+  message says only that the credit is not enough. The default is now a free
+  model, and when the saved one is gone the picker prefers any `:free` id over
+  the router, so the list OpenRouter offers today decides which free model that
+  is. Picking `openrouter/auto` by hand still keeps it.
+
 - **Mistral, Groq, DeepSeek and Qwen.** Four more providers in the chat's
   picker and in Settings → Chat, all of them usable by the voice. The last two
   come from the WINGS assistant that came before hi-wings, where they appeared
