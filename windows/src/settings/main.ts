@@ -607,7 +607,7 @@ const CHAT_STRINGS = {
 };
 
 interface CloudDef {
-  id: "google" | "openai" | "openrouter" | "mistral" | "groq" | "deepseek" | "dashscope";
+  id: "google" | "openai" | "openrouter" | "mistral" | "groq" | "deepseek" | "dashscope" | "zhipu";
   name: string;
   placeholder: string;
   where: string;
@@ -621,6 +621,7 @@ const CLOUD: CloudDef[] = [
   { id: "groq", name: "Groq", placeholder: "gsk_…", where: "console.groq.com/keys" },
   { id: "deepseek", name: "DeepSeek", placeholder: "sk-…", where: "platform.deepseek.com" },
   { id: "dashscope", name: "Qwen (DashScope)", placeholder: "sk-…", where: "bailian.console.aliyun.com" },
+  { id: "zhipu", name: "Zhipu GLM", placeholder: "…", where: "open.bigmodel.cn" },
 ];
 
 function chatProvidersSection(

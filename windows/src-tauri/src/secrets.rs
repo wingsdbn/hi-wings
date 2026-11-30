@@ -18,6 +18,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "groq-api-key",
     "deepseek-api-key",
     "dashscope-api-key",
+    "zhipu-api-key",
     "openai-compatible-key",
     "n8n-url",
     "n8n-api-key",

@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS } from "../src/core/state.ts";
 const settings = (over = {}) => ({ ...DEFAULT_SETTINGS, ...over });
 
 /** The chips always shown: a cloud provider needs no address, only a key. */
-const CLOUD = ["anthropic", "google", "openai", "openrouter", "mistral", "groq", "deepseek", "dashscope"];
+const CLOUD = ["anthropic", "google", "openai", "openrouter", "mistral", "groq", "deepseek", "dashscope", "zhipu"];
 
 test("the ids and key names match the Rust side and the Mac", () => {
   assert.deepEqual(PROVIDERS.map((p) => p.id), [

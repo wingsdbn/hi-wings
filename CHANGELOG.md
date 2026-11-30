@@ -39,6 +39,12 @@ contributors who wrote that code.
   Claude rather than quietly becoming something else. The log now names who
   answered, the first time and whenever it changes: not knowing which endpoint
   a turn went to is what made a week of 401s unreadable.
+- **Zhipu GLM.** Found by looking at what the OpenJarvis install on this
+  machine was actually doing: its `cloud` engine pointed `OPENAI_BASE_URL` at
+  `https://open.bigmodel.cn/api/paas/v4` with a key that looks nothing like
+  OpenAI's. So the assistant that "worked very well" was answering from Zhipu
+  all along. `glm-4-flash` is free and calls tools — verified from this
+  machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
 - **Mistral, Groq, DeepSeek and Qwen.** Four more providers in the chat's
   picker and in Settings → Chat, all of them usable by the voice. The last two
   come from the WINGS assistant that came before hi-wings, where they appeared

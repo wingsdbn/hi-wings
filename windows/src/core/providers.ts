@@ -7,7 +7,7 @@ import { N_ } from "../i18n/i18n";
 
 export type ProviderId =
   | "anthropic" | "openai" | "google" | "openrouter" | "mistral" | "groq"
-  | "deepseek" | "dashscope"
+  | "deepseek" | "dashscope" | "zhipu"
   | "ollama" | "lmstudio" | "custom"
   | "cursor" | "copilot";
 
@@ -34,6 +34,7 @@ export const PROVIDERS: readonly ProviderDef[] = [
   { id: "groq", name: "Groq", accent: "#F55036", key: "groq-api-key", urlField: null, defaultModel: "llama-3.3-70b-versatile", prefer: "versatile" },
   { id: "deepseek", name: "DeepSeek", accent: "#4D6BFE", key: "deepseek-api-key", urlField: null, defaultModel: "deepseek-chat", prefer: "chat" },
   { id: "dashscope", name: "Qwen (DashScope)", accent: "#615CED", key: "dashscope-api-key", urlField: null, defaultModel: "qwen-plus", prefer: "plus" },
+  { id: "zhipu", name: "Zhipu GLM", accent: "#3859FF", key: "zhipu-api-key", urlField: null, defaultModel: "glm-4-flash", prefer: "flash" },
   { id: "ollama", name: "Ollama", accent: "#FACC15", key: null, urlField: "ollamaUrl", defaultModel: "", prefer: null },
   { id: "lmstudio", name: "LM Studio", accent: "#A3E635", key: null, urlField: "lmstudioUrl", defaultModel: "", prefer: null },
   { id: "custom", name: N_("Custom server"), accent: "#C0C4CC", key: null, urlField: "customUrl", defaultModel: "", prefer: null },

@@ -105,6 +105,19 @@ pub const PROVIDERS: &[Provider] = &[
         max_tokens_field: "max_tokens",
     },
     Provider {
+        id: "zhipu",
+        name: "Zhipu GLM",
+        // What the OpenJarvis install on this machine was quietly using: its
+        // `cloud` engine pointed OPENAI_BASE_URL here, with a Zhipu key that
+        // looks nothing like OpenAI's. `glm-4-flash` is free and calls tools.
+        base_url: "https://open.bigmodel.cn/api/paas/v4",
+        key: "zhipu-api-key",
+        models_path: "models",
+        default_model: "glm-4-flash",
+        not_chat: &["embedding", "cogview", "cogvideo", "rerank", "tts", "asr", "charglm"],
+        max_tokens_field: "max_tokens",
+    },
+    Provider {
         id: "openrouter",
         name: "OpenRouter",
         base_url: "https://openrouter.ai/api/v1",
