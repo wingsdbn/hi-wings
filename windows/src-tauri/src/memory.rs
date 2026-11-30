@@ -51,11 +51,16 @@ pub struct Fact {
 /// How the model is told to write a fact down. Part of every system prompt,
 /// so the chat and the voice fill the same memory.
 ///
-/// Measured against llama3.2:3b on 2026-11-30: a polite "end your reply with"
-/// was ignored turn after turn, and the same thing stated as a rule, with one
-/// worked example, was obeyed first try. Keep both the firmness and the
-/// example — a small model needs them, and a large one is not hurt by them.
-pub const INSTRUCTIONS: &str = "\n\nMEMORY — this is a rule, not advice. Your reply MUST end with a last line in this exact form whenever the user has told you anything about themselves that still matters next week (their name, their work, their machine, their tools, a preference, a decision):\n[[remember: one short sentence]]\nExample — the user says \"je suis sur Windows avec 16 Go\", your reply ends with:\n[[remember: The user works on Windows with 16 GB of RAM]]\nWrite at most two such lines, write them in English, and never mention them or talk about remembering: they are cut out before the user sees your reply. If the user told you nothing durable, write no such line.";
+/// Measured against llama3.2:3b on 2026-11-30, four questions at a time:
+/// - a polite "end your reply with" was ignored turn after turn;
+/// - stated as a rule with a worked example, it was obeyed — but the model
+///   copied the example's content as if it were a fact, and invented one out
+///   of a request for a joke. Both are false facts, which is worse than no
+///   memory at all. Hence `grounded()`, and hence an example in the user's
+///   own language rather than a tidy English sentence to lift.
+/// Keep the firmness and the example: without them a small model never writes
+/// the line at all. Remeasure on the 3B before softening any of it.
+pub const INSTRUCTIONS: &str = "\n\nMEMORY — this is a rule, not advice. Your reply MUST end with a last line in this exact form whenever the user's own message tells you something about them that still matters next week — their name, their work, their machine, their tools, a preference, a decision they made:\n[[remember: one short sentence]]\nExample — the user says \"je suis sur Windows avec 16 Go\", your reply ends with:\n[[remember: Il est sur Windows avec 16 Go]]\nWrite the line in the user's own language, reusing their own words, and write only what they actually told you in that message — never what you guessed, and never the example above. If their message holds nothing durable about them, write no such line. At most two lines per reply, and never mention them or talk about remembering: they are cut out before the user sees your reply.";
 
 // ── The file ──────────────────────────────────────────────────────────────────
 
@@ -151,15 +156,32 @@ fn clip(text: &str) -> String {
     }
 }
 
-/// Takes every `[[remember: …]]` out of `answer` and keeps what they hold.
-/// Returns what the user should see. The markers are cut wherever they are,
-/// so one left mid-sentence by a small model never reaches the screen.
-pub fn harvest(answer: &str) -> String {
+/// Takes every `[[remember: …]]` out of `answer` and keeps the ones that
+/// `question` backs up. Returns what the user should see: the markers are cut
+/// wherever they are, so one left mid-sentence by a small model never reaches
+/// the screen, whether or not the fact in it was kept.
+pub fn harvest(question: &str, answer: &str) -> String {
     let (clean, found) = split_markers(answer);
-    for fact in found.iter().take(MAX_PER_REPLY) {
+    for fact in found.iter().filter(|f| grounded(question, f)).take(MAX_PER_REPLY) {
         remember(fact);
     }
     clean
+}
+
+/// True when the fact has a word in common with what the user just said.
+///
+/// The model proposes; this decides. Measured on llama3.2:3b: left to itself
+/// a small model copies the example out of its own instructions as though it
+/// were a fact, and invents one ("David travaille en Chine") out of a request
+/// for a joke. A false memory is worse than none — it is repeated back as
+/// certain, turn after turn, and the user has to find it in a settings panel
+/// to be rid of it. So a fact that shares nothing with the message that was
+/// supposed to produce it is dropped. This is why INSTRUCTIONS asks for the
+/// user's own language and their own words: a fact translated away from what
+/// they wrote has nothing left to match on.
+fn grounded(question: &str, fact: &str) -> bool {
+    let asked = words(question);
+    words(fact).iter().any(|w| asked.contains(w))
 }
 
 /// The answer without its markers, and what they said. Pure: harvest() is
@@ -320,6 +342,27 @@ mod tests {
         assert_eq!(clean, "Text.");
         assert!(found.is_empty());
         assert_eq!(split_markers("Nothing to keep."), ("Nothing to keep.".to_string(), vec![]));
+    }
+
+    #[test]
+    fn a_fact_the_user_never_said_is_dropped() {
+        let asked = "Je suis David, je code hi-wings en Rust et en TypeScript.";
+        // What the model actually wrote on 2026-11-30, copied out of its own
+        // instructions rather than taken from the message.
+        assert!(!grounded(asked, "The user works on Windows with 16 GB of RAM"));
+        // And what it invented when asked for a joke.
+        assert!(!grounded("Raconte-moi une blague courte.", "David travaille en Chine"));
+        // What it got right is kept: the words are the user's own.
+        assert!(grounded(asked, "Il code hi-wings en Rust et en TypeScript"));
+        assert!(grounded("Je travaille surtout le soir.", "Il travaille surtout le soir"));
+    }
+
+    #[test]
+    fn only_a_grounded_marker_reaches_the_memory_and_both_leave_the_screen() {
+        let (clean, found) = split_markers("Bonjour.\n[[remember: Il code en Rust]]\n[[remember: David vit en Chine]]");
+        assert_eq!(clean, "Bonjour.");
+        let kept: Vec<&String> = found.iter().filter(|f| grounded("Je code en Rust", f)).collect();
+        assert_eq!(kept, vec!["Il code en Rust"], "the invented one is dropped, the screen is clean either way");
     }
 
     #[test]

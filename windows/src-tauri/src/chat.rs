@@ -228,8 +228,9 @@ pub async fn send(
     query: String,
     context: Option<ChatContext>,
 ) -> Result<ChatReply, String> {
+    let asked = query.clone();
     let reply = dispatch(app, chat, settings, query, context).await?;
-    Ok(ChatReply { text: memory::harvest(&reply.text) })
+    Ok(ChatReply { text: memory::harvest(&asked, &reply.text) })
 }
 
 async fn dispatch(
@@ -268,8 +269,9 @@ pub async fn send_for_phone(
     query: String,
     on_delta: impl FnMut(String),
 ) -> Result<ChatReply, String> {
+    let asked = query.clone();
     let reply = dispatch_for_phone(settings, chat, provider, model, query, on_delta).await?;
-    Ok(ChatReply { text: memory::harvest(&reply.text) })
+    Ok(ChatReply { text: memory::harvest(&asked, &reply.text) })
 }
 
 async fn dispatch_for_phone(

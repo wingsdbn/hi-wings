@@ -251,7 +251,7 @@ impl Brain {
             spoken.clear();
         }
         self.repair();
-        Some(Reply { text: spoken_text(&crate::memory::harvest(&spoken)), acted, trouble: String::new() })
+        Some(Reply { text: spoken_text(&crate::memory::harvest(transcript, &spoken)), acted, trouble: String::new() })
     }
 
     /// Keeps the last exchanges, never cutting between a tool call and its result.

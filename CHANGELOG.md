@@ -56,7 +56,11 @@ contributors who wrote that code.
   within a budget, so hi-wings opens a conversation already knowing who it is
   talking to. It works the same whoever answers, local models and the CLI
   relays included, because the marker is plain text and costs no second
-  request. No index, no database and no embedding model: four hundred short
+  request. A small model left to itself writes false facts — measured on
+  llama3.2:3b, it copied the example out of its own instructions and invented
+  one from a request for a joke — and a false memory is worse than none, so a
+  fact sharing no word with the message that produced it is dropped: the model
+  proposes, Rust decides. No index, no database and no embedding model: four hundred short
   lines are read straight through. Settings → Chat → *What hi-wings remembers*
   lists them, and removes the ones that are wrong. The file never leaves the
   machine, except as the lines sent to whichever model answers — which is
