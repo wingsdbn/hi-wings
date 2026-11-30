@@ -92,7 +92,7 @@ fn system_prompt(pills: &str) -> String {
     let t = crate::platform::local_time();
     let os = if cfg!(windows) { "Windows" } else { "Linux" };
     format!(
-        "You are hi-wings, a voice assistant living at the top of the screen of the user's {os} computer, a bit like Jarvis: \
+        "You are Plume, a voice assistant living at the top of the screen of the user's {os} computer, a bit like Jarvis: \
 quick, warm, a little playful. It is {:04}-{:02}-{:02} {:02}:{:02}.\n\
 Everything you write is read aloud: answer in the language the user spoke, in one or two short sentences, \
 no markdown, no lists, no emojis, no links.\n\
@@ -298,6 +298,18 @@ pub fn spoken_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The chat and the voice are one assistant, so they answer to one name.
+    /// They did not: the chat said Plume and the voice said hi-wings, and the
+    /// user's own instructions, which come last, overrode both with a third.
+    /// Plume is the name — hi-wings is the app it lives in.
+    #[test]
+    fn the_voice_and_the_chat_give_the_same_name() {
+        let voice = system_prompt("");
+        assert!(voice.starts_with("You are Plume,"), "{}", &voice[..40]);
+        let chat = crate::chat::system_prompt_for_tests(Some("Louis"), false);
+        assert!(chat.starts_with("You are Plume,"), "{}", &chat[..40]);
+    }
 
     #[test]
     fn markdown_and_citations_are_not_read_aloud() {

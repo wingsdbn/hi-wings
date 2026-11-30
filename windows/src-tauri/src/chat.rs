@@ -140,6 +140,15 @@ pub fn with_user(base: String, question: &str) -> String {
     out
 }
 
+/// Lets voice/brain.rs check that the two prompts still give one name.
+#[cfg(test)]
+pub fn system_prompt_for_tests(first_name: Option<&str>, web_search: bool) -> String {
+    system_prompt_for(first_name, web_search)
+}
+
+/// The assistant is Plume, in the chat and in the voice alike — hi-wings is
+/// the app it lives in, not what it is called. The user's own instructions
+/// come after this and can rename it; that is their choice, not a default.
 fn system_prompt_for(first_name: Option<&str>, web_search: bool) -> String {
     let opening = match first_name {
         Some(name) => format!("You are Plume, {name}'s personal AI assistant living at the top of their screen."),
