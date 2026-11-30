@@ -27,6 +27,11 @@ impl Default for Brain {
 pub struct Reply {
     pub text: String,
     pub acted: bool,
+    /// Why there is no answer, in the words of whoever refused — each provider's
+    /// module already phrases and translates its own failure. Empty when the
+    /// turn went through. Without this the island could only offer one guess,
+    /// and that guess named Claude whatever had actually answered.
+    pub trouble: String,
 }
 
 fn tools() -> Vec<Value> {
@@ -217,7 +222,9 @@ impl Brain {
                     if self.messages.last().is_some_and(|m| m["content"].is_string()) {
                         self.messages.pop();
                     }
-                    return acted.then(|| Reply { text: String::new(), acted });
+                    // Always Some now: the island needs the reason, and a tool
+                    // that already ran still deserves its tick.
+                    return Some(Reply { text: String::new(), acted, trouble: err });
                 }
             };
             let content = turn["content"].as_array().cloned().unwrap_or_default();
@@ -244,7 +251,7 @@ impl Brain {
             spoken.clear();
         }
         self.repair();
-        Some(Reply { text: spoken_text(&spoken), acted })
+        Some(Reply { text: spoken_text(&spoken), acted, trouble: String::new() })
     }
 
     /// Keeps the last exchanges, never cutting between a tool call and its result.

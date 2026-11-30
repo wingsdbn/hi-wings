@@ -585,7 +585,7 @@ function activePillsSection(connected: Record<string, boolean>): HTMLElement {
 
 const CHAT_STRINGS = {
   get providersTitle() { return t("Chat providers"); },
-  get providersHint() { return t("Chat with Google AI, OpenAI or OpenRouter instead of Claude: add a key here, then click the model name above the chat box to switch provider and model. Keys stay in the system keychain. These providers get no web search and no tools: they can answer, never act on this computer."); },
+  get providersHint() { return t("Chat with another provider instead of Claude — Google AI, OpenAI, OpenRouter, Mistral or Groq: add a key here, then click the model name above the chat box to switch provider and model. Keys stay in the system keychain. « OK Wings » uses the same choice, tools included; only web search stays with Claude."); },
   get stored() { return `••••••••  ${t("(stored)")}`; },
   get save() { return t("Save"); },
   get remove() { return t("Remove"); },

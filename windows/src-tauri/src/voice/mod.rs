@@ -141,11 +141,19 @@ fn turn(app: &AppHandle, brain: &mut brain::Brain, question: &str) -> String {
     let reply = brain.respond(app, question);
     let answer = reply.as_ref().map(|r| r.text.clone()).unwrap_or_default();
     if answer.is_empty() {
-        let done = reply.is_some_and(|r| r.acted);
+        let done = reply.as_ref().is_some_and(|r| r.acted);
+        // The provider's own words first: "Cannot reach http://127.0.0.1:11434.
+        // Is the server running?" tells the user what to do, where naming a
+        // Claude key sends them to a setting that may have nothing to do with it.
+        let trouble = reply.map(|r| r.trouble).unwrap_or_default();
         show(app, Some(VoiceView {
             phase: "speaking".into(),
             heard: question.into(),
-            answer: if done { "✓".into() } else { crate::i18n::t("hi-wings couldn't answer: check your Claude key in Notch → Chat.") },
+            answer: match () {
+                _ if done => "✓".into(),
+                _ if !trouble.trim().is_empty() => trouble,
+                _ => crate::i18n::t("hi-wings couldn't answer. Check the provider above the chat box."),
+            },
         }));
         return String::new();
     }
