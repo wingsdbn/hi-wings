@@ -9,6 +9,59 @@ contributors who wrote that code.
 
 ### 0.6.2 — unreleased
 
+- **« OK Wings » answers through your own provider, and can still act.** The
+  voice brain only ever spoke Anthropic's wire format, because that was the
+  only one carrying tools when it was written. Pointing it at another provider
+  was supposed to work through `HIWINGS_ANTHROPIC_BASE_URL`, and it could not:
+  OpenRouter has no Anthropic-shaped endpoint at all — a valid key on
+  `openrouter.ai/api/v1/messages` gets a 404 while a bogus one gets a 401, so
+  authentication runs before routing and the 404 proves the route does not
+  exist. Every `invalid x-api-key` in the log came from `api.anthropic.com`
+  refusing, rightly, a key that belongs to OpenRouter. The environment
+  variable made it worse by being invisible: `endpoint()` reads it once, so a
+  process started before it was set never saw it and quietly went back to
+  Anthropic.
+  The OpenAI-compatible path now carries tools instead, translating both ways —
+  `input_schema` becomes `parameters`, an assistant turn becomes `content` plus
+  `tool_calls` whose arguments ride as a JSON *string*, each `tool_result`
+  becomes its own `tool` message, and the answer comes back as Anthropic
+  content blocks. Tool calls decide the stop reason rather than
+  `finish_reason`, because several models behind OpenRouter answer `stop` while
+  asking for a tool, and arguments the model mangled become an empty object so
+  the tool can say "missing argument" instead of the turn dying. A tool the
+  provider runs on its own side, such as Anthropic's `web_search`, is left out
+  rather than sent as a function nobody here can run — so the voice has no
+  weather or news on another provider.
+- **Model servers too: a voice that acts, free and offline, with no key.**
+  Ollama, LM Studio and any OpenAI-compatible server share that same
+  translation; only the transport differs. Who answers is whoever was picked
+  for the chat — one choice, in one place — and an unknown provider id stays on
+  Claude rather than quietly becoming something else. The log now names who
+  answered, the first time and whenever it changes: not knowing which endpoint
+  a turn went to is what made a week of 401s unreadable.
+- **Mistral and Groq.** Two more providers in the chat's picker and in
+  Settings → Chat. Note that Mistral's own platform has no free API tier —
+  its free mode does not include API access — while Groq has a free plan.
+- **« OK Wings » no longer swallows a letter.** "OK Wings ajoute Stripe" became
+  "s ajoute Stripe": the matcher accepts a bare "wing", so the single-word
+  branch fired before the pair ("wing", "s") and left the stray letter at the
+  head of the command. The pair is tested first now.
+- **The updater knows how this copy was installed.** `install_kind` looked for
+  `%LOCALAPPDATA%\hiwings`, while the installers and the app itself create
+  `%LOCALAPPDATA%\hi-wings`. Every real NSIS install was therefore classified
+  as a hand-copied executable, and the update took the wrong path.
+- **A key is cleaned when it is read, not only when it is saved.** A key stored
+  by an earlier build kept the invisible newline that came with it from a web
+  page; every request carried it in the header and the provider answered 401
+  with nothing on screen to explain why.
+- **The Rust test suite compiles again.** It had not run since the fork: an
+  `include_str!` in the phone relay pointed into the `android/` folder, which
+  this repository does not have. The vectors are vendored next to the test now.
+  616 tests pass; the four that compare the relay against Coucou's vectors are
+  ignored with their reason — the derivation label became `hiwings-relay/v1`,
+  so no byte can match — and a new test keeps the half that still describes
+  hi-wings: the handshake, traffic both ways, and a replay refused. Unblocking
+  it immediately found five real defects, three of them listed above.
 - **The icon keeps its wings at every size.** It was drawn to survive only
   large: the wing was nearly white and its outline grown by a fixed ratio, so
   it measured eight pixels at 512 and a third of a pixel at 32, where it

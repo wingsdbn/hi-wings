@@ -61,6 +61,28 @@ pub const PROVIDERS: &[Provider] = &[
         max_tokens_field: "max_tokens",
     },
     Provider {
+        id: "mistral",
+        name: "Mistral",
+        base_url: "https://api.mistral.ai/v1",
+        key: "mistral-api-key",
+        models_path: "models",
+        default_model: "mistral-small-latest",
+        // Embeddings, OCR and the speech models are not chat models.
+        not_chat: &["embed", "ocr", "moderation", "transcribe", "voxtral"],
+        max_tokens_field: "max_tokens",
+    },
+    Provider {
+        id: "groq",
+        name: "Groq",
+        base_url: "https://api.groq.com/openai/v1",
+        key: "groq-api-key",
+        models_path: "models",
+        default_model: "llama-3.3-70b-versatile",
+        // Groq serves speech and safety models from the same catalogue.
+        not_chat: &["whisper", "tts", "guard", "embed", "orpheus", "playai"],
+        max_tokens_field: "max_tokens",
+    },
+    Provider {
         id: "openrouter",
         name: "OpenRouter",
         base_url: "https://openrouter.ai/api/v1",

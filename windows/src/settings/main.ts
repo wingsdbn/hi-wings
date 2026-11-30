@@ -607,7 +607,7 @@ const CHAT_STRINGS = {
 };
 
 interface CloudDef {
-  id: "google" | "openai" | "openrouter";
+  id: "google" | "openai" | "openrouter" | "mistral" | "groq";
   name: string;
   placeholder: string;
   where: string;
@@ -617,6 +617,8 @@ const CLOUD: CloudDef[] = [
   { id: "google", name: "Google AI", placeholder: "AIza…", where: "aistudio.google.com" },
   { id: "openai", name: "OpenAI", placeholder: "sk-…", where: "platform.openai.com" },
   { id: "openrouter", name: "OpenRouter", placeholder: "sk-or-…", where: "openrouter.ai/keys" },
+  { id: "mistral", name: "Mistral", placeholder: "…", where: "console.mistral.ai/api-keys" },
+  { id: "groq", name: "Groq", placeholder: "gsk_…", where: "console.groq.com/keys" },
 ];
 
 function chatProvidersSection(
