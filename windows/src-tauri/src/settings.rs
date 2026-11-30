@@ -48,6 +48,10 @@ pub struct Settings {
     /// The model picked for each provider other than Anthropic (whose model is
     /// `model`), by provider id.
     pub chat_models: BTreeMap<String, String>,
+    /// What the user tells the assistant about themselves and how to answer:
+    /// appended to the system prompt of the chat and of the voice. Empty by
+    /// default, so hi-wings speaks as it shipped until the user writes one.
+    pub persona: String,
     /// Settings → Chat → Your AI subscriptions: the switch of each provider
     /// that can answer through its own terminal tool (cli_relay.rs). A
     /// provider not in it was never switched: see cli_relay::uses_subscription.
@@ -169,6 +173,7 @@ impl Default for Settings {
             show_codex_plan_in_notch: false,
             chat_provider: crate::chat::ANTHROPIC.into(),
             chat_models: BTreeMap::new(),
+            persona: String::new(),
             chat_subscriptions: BTreeMap::new(),
             ollama_url: String::new(),
             lmstudio_url: String::new(),
@@ -472,6 +477,7 @@ mod tests {
   "showCodexPlanInNotch": true,
   "chatProvider": "ollama",
   "chatModels": { "ollama": "llama3.2", "openai": "gpt-x" },
+  "persona": "Answer in French. Never guess.",
   "chatSubscriptions": { "google": true, "anthropic": false },
   "ollamaUrl": "http://127.0.0.1:11434",
   "lmstudioUrl": "http://127.0.0.1:1234",
@@ -995,6 +1001,7 @@ mod tests {
                 "showCodexPlanInNotch",
                 "chatProvider",
                 "chatModels",
+                "persona",
                 "chatSubscriptions",
                 "ollamaUrl",
                 "lmstudioUrl",

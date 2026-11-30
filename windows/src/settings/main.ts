@@ -624,6 +624,40 @@ const CLOUD: CloudDef[] = [
   { id: "zhipu", name: "Zhipu GLM", placeholder: "…", where: "open.bigmodel.cn" },
 ];
 
+// ── Your instructions ─────────────────────────────────────────────────────────
+
+/** What the user tells the assistant about themselves and how to answer. */
+function personaSection(): HTMLElement {
+  const area = h("textarea", {
+    rows: "10",
+    spellcheck: "false",
+    placeholder: t("Answer in French. Be direct. Never guess: say so when you do not know."),
+    style: "width:100%;box-sizing:border-box;resize:vertical;font:inherit",
+  }) as HTMLTextAreaElement;
+  area.value = settings.persona;
+  const saveBtn = h("button", { text: CHAT_STRINGS.save });
+  const dotEl = statusDot(settings.persona.trim() !== "");
+  saveBtn.addEventListener("click", async () => {
+    const value = area.value;
+    try {
+      await Bridge.saveSettings({ ...settings, persona: value });
+      settings.persona = value;
+    } catch {
+      dotEl.style.background = "#f5a524";
+      return;
+    }
+    dotEl.style.background = value.trim() ? "#22c55e" : "#f4505e";
+  });
+  return h(
+    "section",
+    {},
+    h("h2", {}, h("span", { text: t("Your instructions") })),
+    h("div", { class: "hint", text: t("What hi-wings should know about you, and how you want it to answer. Added to the chat and to the voice.") }),
+    area,
+    h("div", { class: "row", style: "justify-content:flex-end" }, saveBtn, dotEl),
+  );
+}
+
 function chatProvidersSection(
   present: Record<string, boolean>,
   keyChanged: (key: string, on: boolean) => void,
@@ -1545,7 +1579,7 @@ async function render() {
     general: () => [generalSection()],
     pills: () => [activePillsSection(connected)],
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)],
+    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection()],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
     phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
     shortcuts: () => [shortcutsSection(shortcutReport)],

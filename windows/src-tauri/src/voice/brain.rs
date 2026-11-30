@@ -179,7 +179,7 @@ impl Brain {
         self.messages.push(json!({ "role": "user", "content": transcript }));
         self.trim();
         let pills = super::ask_island(app, "pills", json!({ "action": "list" })).unwrap_or_default();
-        let system = system_prompt(&pills);
+        let system = crate::chat::with_persona(system_prompt(&pills));
         let tools = tools();
         // Who answers is whoever the user picked for the chat, so there is one
         // choice to make and one place to make it. Anthropic keeps claude.rs;

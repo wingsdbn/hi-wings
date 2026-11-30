@@ -226,6 +226,21 @@
       "ko": "hi-wings는 이메일을 직접 보내지 않아요. 내용이 채워진 메일 앱이 열리면 직접 보내 주세요.",
       "ja": "hi-wings がメールを送ることはありません：書かれた状態でメールアプリが開き、あなたが送信します。"
     },
+    "Answer in French. Be direct. Never guess: say so when you do not know.": {
+      "fr": "Réponds en français. Sois direct. Ne devine jamais : dis-le quand tu ne sais pas.",
+      "es": "Responde en español. Sé directo. Nunca adivines: dilo cuando no lo sepas.",
+      "pt-BR": "Responda em português. Seja direto. Nunca adivinhe: diga quando não souber.",
+      "de": "Antworte auf Deutsch. Sei direkt. Rate nie: sag es, wenn du es nicht weißt.",
+      "tr": "Türkçe yanıtla. Doğrudan ol. Asla tahmin etme: bilmiyorsan söyle.",
+      "id": "Jawab dalam bahasa Indonesia. Langsung saja. Jangan menebak: katakan bila tidak tahu.",
+      "ru": "Отвечай по-русски. Будь краток. Никогда не гадай: скажи, если не знаешь.",
+      "zh-Hans": "用中文回答。直截了当。不要猜：不知道就说不知道。",
+      "ja": "日本語で答えて。率直に。推測しないで、わからないときはそう言って。",
+      "ko": "한국어로 답해 줘. 단도직입적으로. 추측하지 말고, 모르면 모른다고 해.",
+      "hi": "हिंदी में उत्तर दें। सीधे कहें। अनुमान न लगाएँ: न पता हो तो कह दें।",
+      "bn": "বাংলায় উত্তর দাও। সরাসরি বলো। অনুমান কোরো না: না জানলে বলে দাও।",
+      "ar": "أجب بالعربية. كن مباشرًا. لا تخمّن: قل إنك لا تعرف."
+    },
     "Answer in terminal": {
       "zh-Hans": "在终端中回答",
       "hi": "टर्मिनल में जवाब दें",
@@ -6031,6 +6046,21 @@
       "ko": "수요일",
       "ja": "水曜日"
     },
+    "What hi-wings should know about you, and how you want it to answer. Added to the chat and to the voice.": {
+      "fr": "Ce que hi-wings doit savoir de toi, et comment tu veux qu'il réponde. Ajouté au chat et à la voix.",
+      "es": "Lo que hi-wings debe saber de ti y cómo quieres que responda. Se añade al chat y a la voz.",
+      "pt-BR": "O que o hi-wings deve saber sobre você e como quer que ele responda. Acrescentado ao chat e à voz.",
+      "de": "Was hi-wings über dich wissen soll und wie es antworten soll. Wird Chat und Stimme hinzugefügt.",
+      "tr": "hi-wings'in seni nasıl tanıması ve nasıl yanıtlaması gerektiği. Sohbete ve sese eklenir.",
+      "id": "Apa yang perlu hi-wings ketahui tentangmu, dan bagaimana kamu ingin ia menjawab. Ditambahkan ke obrolan dan suara.",
+      "ru": "Что hi-wings должен знать о вас и как отвечать. Добавляется к чату и голосу.",
+      "zh-Hans": "hi-wings 该了解你的什么，以及你希望它怎样回答。会加入聊天与语音。",
+      "ja": "hi-wings に知っておいてほしいこと、答え方の希望。チャットと音声に加わります。",
+      "ko": "hi-wings가 알아야 할 것과 답하는 방식. 채팅과 음성에 더해집니다.",
+      "hi": "hi-wings आपके बारे में क्या जाने, और कैसे उत्तर दे। चैट और आवाज़ में जुड़ता है।",
+      "bn": "hi-wings আপনার সম্পর্কে কী জানবে, আর কীভাবে উত্তর দেবে। চ্যাট ও কণ্ঠে যোগ হয়।",
+      "ar": "ما يجب أن يعرفه hi-wings عنك، وكيف تريده أن يجيب. يُضاف إلى الدردشة والصوت."
+    },
     "What's new": {
       "zh-Hans": "新功能",
       "hi": "क्या नया है",
@@ -6255,6 +6285,21 @@
       "tr": "Ajanların ve onayları, Wi-Fi üzerinden Android telefonunda.",
       "ko": "Wi-Fi로 연결한 Android 휴대폰에서 에이전트와 승인을 관리해요.",
       "ja": "エージェントとその承認を、Wi-Fi 経由で Android スマートフォンに。"
+    },
+    "Your instructions": {
+      "fr": "Tes consignes",
+      "es": "Tus instrucciones",
+      "pt-BR": "Suas instruções",
+      "de": "Deine Anweisungen",
+      "tr": "Talimatların",
+      "id": "Instruksimu",
+      "ru": "Ваши инструкции",
+      "zh-Hans": "你的指令",
+      "ja": "あなたの指示",
+      "ko": "내 지침",
+      "hi": "आपके निर्देश",
+      "bn": "আপনার নির্দেশ",
+      "ar": "تعليماتك"
     },
     "Your phone finds this computer again by itself when the network changes. It is announced on your local network only while this switch is on. Some hotspots and guest networks block this.": {
       "zh-Hans": "网络变化后，你的手机会自动重新找到这台电脑。只有在此开关打开时，才会在本地网络中公布。某些热点和访客网络会阻止这一功能。",

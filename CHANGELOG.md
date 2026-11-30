@@ -45,6 +45,13 @@ contributors who wrote that code.
   OpenAI's. So the assistant that "worked very well" was answering from Zhipu
   all along. `glm-4-flash` is free and calls tools — verified from this
   machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
+- **Your own instructions, in Settings → Chat.** hi-wings said the same thing
+  about itself to everyone, and there was nowhere to tell it who you are or how
+  you want it to answer. A text box now holds that, and it rides with every
+  chat turn and every voice turn, whichever provider answers. It comes last in
+  the system prompt, after what hi-wings says about itself, so what you wrote
+  wins. Empty by default: hi-wings speaks as it shipped until you write one.
+
 - **OpenRouter no longer defaults to a model that costs money.** Its default
   was `openrouter/auto`, the router that picks a paid model: an account that
   never bought credit is refused with a 402 after three or four turns, and the
