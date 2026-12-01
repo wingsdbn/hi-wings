@@ -110,7 +110,14 @@ pub fn setup(app: &AppHandle) {
         .position(PARKED.0 as f64, PARKED.1 as f64)
         .visible(cfg!(windows));
     match builder.build() {
-        Ok(_) => crate::log::line("bubble: ready"),
+        Ok(win) => {
+            // Parked again, by hand: the builder's own position does not
+            // always take, and a bubble that lands on screen at startup sits
+            // over whatever the user is doing until they chase it away.
+            // flow/pill.rs sets it twice for exactly this reason.
+            let _ = win.set_position(PhysicalPosition::new(PARKED.0, PARKED.1));
+            crate::log::line("bubble: ready");
+        }
         Err(err) => crate::log::line(format!("bubble: no window ({err})")),
     }
 }

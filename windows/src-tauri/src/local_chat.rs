@@ -10,6 +10,8 @@
 // Nothing leaves the machine unless the user pointed the server address
 // somewhere else: that address is the only place this module talks to.
 
+use std::net::ToSocketAddrs;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use reqwest::Url;
@@ -285,7 +287,19 @@ pub async fn send_with(
     let user = json!({ "role": "user", "content": user_text(turn.first, context.as_ref(), &query) });
     let body = request_body(model, &chat::system_prompt(false, &query), &turn.history, &user);
 
-    let answer = stream(&base, server.key.as_deref(), model, &body, on_delta).await?;
+    let mut on_delta = on_delta;
+    let answer = match stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await {
+        Ok(answer) => answer,
+        // The server was not there. If it is Ollama on this computer and the
+        // user simply had not started it, start it and ask once more rather
+        // than handing them an address and a question mark.
+        Err(first) => {
+            if !wake(server, &base) {
+                return Err(first);
+            }
+            stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await?
+        }
+    };
     if answer.is_empty() {
         return Err(t("No response text."));
     }
@@ -445,9 +459,125 @@ async fn stream(
     Ok(filter_thinking_blocks(&accumulated))
 }
 
+// ── Starting Ollama when it is not running ────────────────────────────────────
+
+/// Where Ollama installs itself on Windows, when it is not on the PATH.
+#[cfg(windows)]
+const OLLAMA_FALLBACK: &str = r"AppData\Local\Programs\Ollama\ollama.exe";
+
+/// How long to give `ollama serve` to answer, and how often to ask.
+const WAKE_STEP: Duration = Duration::from_millis(300);
+const WAKE_TRIES: usize = 40;
+
+/// Starts Ollama, when that is what failed and starting it is the right thing
+/// to do. True only when it was not answering, was started here, and answers
+/// now — so the turn is worth asking again.
+///
+/// Only Ollama, and only on this computer: another address is someone else's
+/// server, and LM Studio has no command to start it with. Nothing is stopped
+/// when hi-wings quits either: Ollama is the user's own program, not ours
+/// (unlike the WhatsApp gateway, which hi-wings installs itself).
+fn wake(server: &Server, base: &Url) -> bool {
+    if server.id != "ollama" || !is_this_computer(base) {
+        return false;
+    }
+    let mut cmd = match ollama_command() {
+        Some(cmd) => cmd,
+        None => {
+            crate::log::line("ollama: not installed, or not where hi-wings looks");
+            return false;
+        }
+    };
+    cmd.arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    crate::platform::no_console(&mut cmd);
+    match cmd.spawn() {
+        Ok(child) => crate::log::line(format!("ollama: started it (pid {})", child.id())),
+        Err(err) => {
+            crate::log::line(format!("ollama: could not start it: {err}"));
+            return false;
+        }
+    }
+    for _ in 0..WAKE_TRIES {
+        std::thread::sleep(WAKE_STEP);
+        if answers(base) {
+            return true;
+        }
+    }
+    crate::log::line("ollama: started but still not answering");
+    false
+}
+
+/// Ollama from the PATH, or from where it installs itself.
+fn ollama_command() -> Option<Command> {
+    #[cfg(windows)]
+    {
+        let fallback = crate::platform::home_dir().join(OLLAMA_FALLBACK);
+        if fallback.is_file() {
+            return Some(Command::new(fallback));
+        }
+    }
+    Some(Command::new("ollama"))
+}
+
+/// Loopback only: an address elsewhere is a server hi-wings has no business
+/// starting, and could not start anyway.
+fn is_this_computer(base: &Url) -> bool {
+    let host = base.host_str().unwrap_or("").trim_start_matches('[').trim_end_matches(']');
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
+}
+
+/// One quick knock on the door, blocking: `wake` runs off the async runtime.
+fn answers(base: &Url) -> bool {
+    let Ok(url) = base.join("api/tags") else { return false };
+    std::net::TcpStream::connect_timeout(
+        &match (url.host_str().unwrap_or("127.0.0.1"), url.port_or_known_default().unwrap_or(11434))
+            .to_socket_addrs()
+        {
+            Ok(mut addrs) => match addrs.next() {
+                Some(addr) => addr,
+                None => return false,
+            },
+            Err(_) => return false,
+        },
+        Duration::from_millis(400),
+    )
+    .is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Not named `server`: the module already has one, and shadowing it here
+    /// would break every other test in this file.
+    fn a_server(id: &'static str, url: &str) -> Server {
+        Server { id, name: id, url: url.into(), key: None }
+    }
+
+    /// hi-wings starts Ollama on this computer and nothing else, ever. A URL
+    /// somewhere else is another person's server; LM Studio and a custom
+    /// server have no command to start them with.
+    #[test]
+    fn only_ollama_on_this_computer_is_ever_started() {
+        for url in ["http://127.0.0.1:11434", "http://localhost:11434", "http://[::1]:11434"] {
+            assert!(is_this_computer(&Url::parse(url).unwrap()), "{url}");
+        }
+        for url in ["http://192.168.1.20:11434", "https://ollama.example.com", "http://ollama.local:11434"] {
+            assert!(!is_this_computer(&Url::parse(url).unwrap()), "{url}");
+        }
+        // The id decides as much as the address does.
+        let elsewhere = Url::parse("http://192.168.1.20:11434").unwrap();
+        assert!(!wake(&a_server("ollama", "http://192.168.1.20:11434"), &elsewhere));
+        let here = Url::parse("http://127.0.0.1:1234").unwrap();
+        assert!(!wake(&a_server("lmstudio", "http://127.0.0.1:1234"), &here));
+        assert!(!wake(&a_server("custom", "http://127.0.0.1:8080"), &here));
+    }
+
+    #[test]
+    fn nothing_answers_on_a_port_with_no_server() {
+        // Port 1 needs root everywhere and is never a model server.
+        assert!(!answers(&Url::parse("http://127.0.0.1:1").unwrap()));
+    }
     use crate::net::tests::serve_once;
 
     fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
