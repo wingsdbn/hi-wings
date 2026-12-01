@@ -73,7 +73,10 @@ pub fn start(app: AppHandle) {
     spawn(app.clone(), "integration_gitea", 7, 300, poll_gitea);
     spawn_github_loops(app.clone());
     spawn(app.clone(), "integration_calcom", 8, 300, crate::calcom::poll);
-    spawn(app, "integration_notion", 9, 300, poll_notion);
+    spawn(app.clone(), "integration_notion", 9, 300, poll_notion);
+    // Every fifteen minutes: StudyHub itself only syncs every two hours, and a
+    // tick with an untouched database starts nothing at all.
+    spawn(app, crate::etudes::ID, 10, 900, crate::etudes::poll);
 }
 
 /// True when the user has this integration switched on in settings.
@@ -124,6 +127,7 @@ pub async fn poll_once(app: AppHandle, id: &str) {
         "integration_resend" => poll_resend(app).await,
         "integration_notion" => poll_notion(app).await,
         "integration_calcom" => crate::calcom::poll(app).await,
+        "integration_etudes" => crate::etudes::poll(app).await,
         _ => {}
     }
 }

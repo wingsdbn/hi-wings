@@ -361,6 +361,37 @@ Pas d'API WhatsApp pour un compte perso : hi-wings parle à une **passerelle loc
 
 ---
 
+## 6ter. Études (StudyHub, Windows uniquement)
+
+Pastille `integration_etudes`. Elle montre ce que l'école demande : devoirs à
+rendre dans les 7 jours, examens des 14 jours, et les 5 dernières nouveautés.
+
+**Source.** StudyHub est un programme à part, propre à l'utilisateur
+(`~/StudyHub/studyhub.py`), qui se connecte aux sites de l'université toutes
+les 2 heures et range tout dans une base SQLite. hi-wings **lit** cette base,
+en lecture seule. Il ne se connecte à rien, ne synchronise rien, n'écrit
+jamais.
+
+**Pourquoi Python.** hi-wings n'a aucune dépendance SQLite et le `CLAUDE.md`
+interdit d'en ajouter une qui ne soit pas indispensable : `rusqlite`
+compilerait une bibliothèque C à chaque construction. L'interpréteur sur
+lequel StudyHub tourne déjà porte `sqlite3` dans sa bibliothèque standard, et
+toute la lecture tient en un court script passé en argument — caché, sans
+fenêtre de console (`src-tauri/src/etudes.rs`).
+
+**Repos.** La pastille regarde toutes les 15 minutes, mais ne lance
+l'interpréteur que si la date de modification de la base ou de son journal
+d'écriture a bougé. Une synchronisation toutes les 2 heures contre un regard
+tous les quarts d'heure : la plupart des tours ne coûtent rien.
+
+**Silence.** Pas de StudyHub, pas d'interpréteur, base occupée par une
+synchronisation : la carte garde ce qu'elle avait et l'île ne dit rien. Aucun
+de ces cas n'est une faute de l'utilisateur.
+
+**Jamais.** Les cookies de `StudyHub/data/session/` ne sont ni lus, ni copiés,
+ni affichés. Aucun mot de passe n'est demandé. Aucun devoir n'est rendu, aucun
+test noté n'est rempli.
+
 ## 7. Permissions macOS demandées (récapitulatif pour Louis)
 
 | Permission | Pourquoi | Quand |

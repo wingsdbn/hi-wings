@@ -1741,6 +1741,21 @@
       "ko": "모든 내용은 이 컴퓨터에만 남아요. 녹음 중이라고 통화 상대에게 꼭 알려 주세요!",
       "ja": "すべてこのパソコンに残ります。通話の参加者に録音していることを伝えてください。"
     },
+    "Exam": {
+      "zh-Hans": "考试",
+      "hi": "परीक्षा",
+      "es": "Examen",
+      "ar": "امتحان",
+      "fr": "Examen",
+      "bn": "পরীক্ষা",
+      "pt-BR": "Prova",
+      "ru": "Экзамен",
+      "id": "Ujian",
+      "de": "Prüfung",
+      "tr": "Sınav",
+      "ko": "시험",
+      "ja": "試験"
+    },
     "Facts it wrote down itself as you talked, newest first. Remove any that are wrong: it will not use them again.": {
       "fr": "Les faits qu'il a notés lui-même au fil des conversations, le plus récent d'abord. Retire ceux qui sont faux : il ne s'en servira plus.",
       "es": "Datos que anotó por sí mismo mientras hablabais, el más reciente primero. Quita los que estén mal: dejará de usarlos.",
@@ -3271,6 +3286,21 @@
       "ko": "컴퓨터와 함께 hi-wings가 시작될 땐 안 열어요.",
       "ja": "hi-wings がパソコンと一緒に起動したときは開きません。"
     },
+    "Nothing due": {
+      "zh-Hans": "没有待办",
+      "hi": "कुछ बाकी नहीं",
+      "es": "Nada pendiente",
+      "ar": "لا شيء مستحق",
+      "fr": "Rien à rendre",
+      "bn": "কিছুই বাকি নেই",
+      "pt-BR": "Nada pendente",
+      "ru": "Ничего срочного",
+      "id": "Tidak ada tenggat",
+      "de": "Nichts fällig",
+      "tr": "Teslim yok",
+      "ko": "마감 없음",
+      "ja": "期限なし"
+    },
     "Nothing is allowed yet: the phone cannot chat until you tick a model.": {
       "zh-Hans": "尚未允许任何模型：勾选一个模型后，手机才能聊天。",
       "hi": "अभी कुछ भी अनुमत नहीं है: जब तक आप कोई मॉडल नहीं चुनते, फ़ोन चैट नहीं कर सकता।",
@@ -4035,6 +4065,21 @@
       "tr": "Aktarıcıya bağlanılıyor…",
       "ko": "릴레이에 연결하는 중…",
       "ja": "リレーに接続中…"
+    },
+    "Recently": {
+      "zh-Hans": "最近",
+      "hi": "हाल ही में",
+      "es": "Reciente",
+      "ar": "مؤخرًا",
+      "fr": "Récemment",
+      "bn": "সম্প্রতি",
+      "pt-BR": "Recentes",
+      "ru": "Недавно",
+      "id": "Terbaru",
+      "de": "Zuletzt",
+      "tr": "Son olanlar",
+      "ko": "최근",
+      "ja": "最近"
     },
     "Record": {
       "zh-Hans": "录制",

@@ -371,6 +371,59 @@ function calcomCard(openDetail: () => void): HTMLElement {
     h("div", { class: "int-actions" }, h("button", { class: "link-btn", text: t("Details"), onclick: openDetail })));
 }
 
+// ── Études ────────────────────────────────────────────────────────────────────
+
+const ETUDES = "integration_etudes";
+const ETUDES_COLOUR = "#7A5AF8";
+const EXAM_COLOUR = "#E0564E";
+
+/**
+ * "tomorrow", "in 4 days", "yesterday". Intl says this in all fourteen
+ * languages on its own, so a countdown costs no translated string at all.
+ */
+function inDays(when: unknown): string {
+  const due = new Date(String(when ?? "").replace(" ", "T"));
+  if (Number.isNaN(due.getTime())) return "";
+  const days = Math.round((due.getTime() - Date.now()) / 86_400_000);
+  return new Intl.RelativeTimeFormat(language(), { numeric: "auto" }).format(days, "day");
+}
+
+function etudesRow(colour: string, when: unknown, what: string): HTMLElement {
+  return h("div", { class: "int-row" }, dot(colour, 4),
+    h("span", { class: "int-time", text: inDays(when) }),
+    h("span", { class: "int-name", text: what }));
+}
+
+/**
+ * What school is asking: the exams first, because they cannot be moved, then
+ * the homework still open, then what StudyHub noticed on its last round.
+ */
+function etudesCard(): HTMLElement {
+  const deadlines = arr(ETUDES, "deadlines");
+  const exams = arr(ETUDES, "exams");
+  const news = arr(ETUDES, "news");
+  const rows = h("div", { class: "int-rows tight" });
+  if (deadlines.length === 0 && exams.length === 0) {
+    rows.append(h("div", { class: "int-empty", text: t("Nothing due") }));
+  }
+  for (const exam of exams.slice(0, 2)) {
+    rows.append(etudesRow(EXAM_COLOUR, exam.when, `${t("Exam")} · ${String(exam.course ?? "")}`));
+  }
+  for (const task of deadlines.slice(0, 4)) {
+    rows.append(etudesRow(ETUDES_COLOUR, task.due, `${String(task.course ?? "")} · ${String(task.title ?? "")}`));
+  }
+  const card = h("div", { class: "int-card" }, header(ETUDES_COLOUR, "Études", t("Schedule")), rows);
+  if (news.length > 0) {
+    const recent = h("div", { class: "int-rows tight" }, h("div", { class: "int-empty", text: t("Recently") }));
+    for (const item of news.slice(0, 5)) {
+      recent.append(h("div", { class: "int-row" },
+        h("span", { class: "int-name", text: `${String(item.course ?? "")} · ${String(item.kind ?? "")}` })));
+    }
+    card.append(recent);
+  }
+  return card;
+}
+
 // ── n8n ───────────────────────────────────────────────────────────────────────
 
 function n8nCard(task: AgentTask, onDetail: () => void, openSettings: () => void): HTMLElement {
@@ -457,6 +510,8 @@ export function hasIntegrationData(id: string): boolean {
       return arr(id, "pages").length > 0;
     case "integration_calcom":
       return info.loaded;
+    case "integration_etudes":
+      return info.loaded;
     default:
       return false;
   }
@@ -509,6 +564,8 @@ export function renderIntegrationCard(task: AgentTask, hooks: IntegrationCardHoo
       return stripeCard();
     case "integration_notion":
       return notionCard();
+    case "integration_etudes":
+      return etudesCard();
     case "integration_calcom":
       return hooks.detailOpen ? calendarDetail(get(task.id), hooks.closeDetail, () => void Bridge.openUrl(OPEN_URLS[task.id])) : calcomCard(hooks.openDetail);
     default:

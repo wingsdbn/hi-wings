@@ -49,10 +49,15 @@ test("the catalog holds the Mac's pills with the Claude Code label for Windows a
     ["integration_whatsapp", "WhatsApp", "#25D366", "service", "Integration"],
   ];
   assert.deepEqual(
-    PILL_CATALOG.filter((p) => !["integration_gitlab", "integration_gitea"].includes(p.id))
+    PILL_CATALOG.filter((p) => !["integration_gitlab", "integration_gitea", "integration_etudes"].includes(p.id))
       .map((p) => [p.id, p.name, p.color, p.category, p.subtitle]),
     mac,
   );
+  // Ours alone: StudyHub is this user's own program on this disk, so the Mac
+  // app has no such pill and the list above cannot hold it.
+  const etudes = PILL_CATALOG.find((p) => p.id === "integration_etudes");
+  assert.deepEqual([etudes.name, etudes.color, etudes.category], ["Études", "#7A5AF8", "service"]);
+  assert.equal(etudes.connect.kind, "none", "nothing to sign in to: it reads a local file");
   assert.deepEqual(PILL_CATEGORIES.map((c) => c.title), [
     "Where you code", "Agents", "AI for the chat", "Services",
   ]);

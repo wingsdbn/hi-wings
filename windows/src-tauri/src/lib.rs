@@ -14,6 +14,7 @@ mod cli_relay;
 mod codex_plan;
 mod config_file;
 mod desktop;
+mod etudes;
 mod files;
 mod flow;
 mod github;
