@@ -239,7 +239,14 @@ pub async fn send(
 ) -> Result<ChatReply, String> {
     let asked = query.clone();
     let reply = dispatch(app, chat, settings, query, context).await?;
-    Ok(ChatReply { text: memory::harvest(&asked, &reply.text) })
+    let text = memory::harvest(&asked, &reply.text);
+    // The user has their answer; now read what they said back, in case the
+    // model did not mark anything worth keeping. Only a model they run
+    // themselves is asked twice (memory::glean): it is free, and it is the
+    // one that skips the marker.
+    let settings = settings.clone();
+    tauri::async_runtime::spawn(async move { memory::glean(&settings, &asked).await });
+    Ok(ChatReply { text })
 }
 
 async fn dispatch(

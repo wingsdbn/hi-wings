@@ -1,0 +1,76 @@
+/* The dashboard's card. The window is transparent: only the card is drawn. */
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+#dashboard {
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 10px;
+}
+
+.card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  background: rgb(28 28 30 / 94%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+  color: #f2f2f7;
+  overflow-y: auto;
+}
+
+h2 {
+  margin: 0 0 6px;
+  color: #8e8e93;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.what {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.when {
+  flex: 0 0 auto;
+  color: #a1a1a6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* An agent that cannot go on without you: the one thing worth a glance. */
+.wants-you .what,
+.wants-you .when {
+  color: #ffd426;
+}
+
+.quiet {
+  color: #6e6e73;
+}

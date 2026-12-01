@@ -6,6 +6,7 @@ mod agy_approvals;
 mod agy_rules;
 mod bubble;
 mod chat;
+mod dashboard;
 mod claude;
 mod claude_code;
 mod cli_relay;
@@ -915,6 +916,9 @@ pub fn run() {
             mail::mail_plan_start,
             mail::mail_plan_cancel,
             bubble::bubble_close,
+            dashboard::dashboard_open,
+            dashboard::dashboard_toggle,
+            dashboard::dashboard_publish,
             memory::memory_list,
             memory::memory_forget,
             memory::memory_clear,
@@ -1099,6 +1103,7 @@ pub fn run() {
             desktop::setup(&handle);
             flow::setup(&handle);
             bubble::setup(&handle);
+            dashboard::setup(&handle);
             notes::setup(&handle);
 
             if let Some(win) = island::window(&handle) {

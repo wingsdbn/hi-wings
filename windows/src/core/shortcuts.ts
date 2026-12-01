@@ -30,6 +30,7 @@ export const SHORTCUT_TEXT = {
   desktopToggle: N_("Send Plume to the desktop"),
   wardrobeToggle: N_("Open the wardrobe"),
   askSelection: N_("Ask about the selected text"),
+  dashboardToggle: N_("Show or hide the dashboard"),
   island: {
     nextPrev: N_("Next or previous pill"),
     byNumber: N_("Go to pill 1 to 9"),
@@ -62,7 +63,8 @@ export type ShortcutId =
   | "desktopToggle"
   | "wardrobeToggle"
   // hi-wings's own: the Mac has no bubble over the selection.
-  | "askSelection";
+  | "askSelection"
+  | "dashboardToggle";
 
 export interface ShortcutDef {
   id: ShortcutId;
@@ -88,6 +90,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   def("desktopToggle", "Ctrl+Alt+D", true, true),
   def("wardrobeToggle", "Ctrl+Alt+G", true, true),
   def("askSelection", "Ctrl+Alt+B", true, true),
+  def("dashboardToggle", "Ctrl+Alt+J", true, true),
 ];
 
 export interface Binding {

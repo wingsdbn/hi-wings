@@ -255,6 +255,23 @@ fn request_body(model: &str, system: &str, history: &[Value], user: &Value) -> V
     json!({ "model": model, "messages": messages, "stream": true, "max_tokens": MAX_TOKENS })
 }
 
+/// One question with a system prompt of its own, no conversation and nothing
+/// shown: for work the user never sees, like reading back what they said to
+/// find what is worth remembering (memory.rs).
+///
+/// Deliberately not `send`: that one carries Plume's whole prompt, the user's
+/// instructions and the memory itself, which is exactly the noise a small
+/// model loses a side instruction in.
+pub async fn ask(server: &Server, model: &str, system: &str, question: &str) -> Result<String, String> {
+    let base = base_url(server)?;
+    if model.is_empty() {
+        return Err(t("Pick a model above the chat box first."));
+    }
+    let user = json!({ "role": "user", "content": question });
+    let body = request_body(model, system, &[], &user);
+    stream(&base, server.key.as_deref(), model, &body, |_| {}).await
+}
+
 /// One chat turn with a model server; the island gets the streamed text as `chat-delta` events.
 pub async fn send(
     app: &AppHandle,

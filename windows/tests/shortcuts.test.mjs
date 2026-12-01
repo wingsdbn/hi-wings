@@ -20,7 +20,7 @@ const MAC_IDS = [
 ];
 
 // hi-wings's own, after the Mac's: actions the Mac has no equivalent for.
-const OWN_IDS = ["askSelection"];
+const OWN_IDS = ["askSelection", "dashboardToggle"];
 
 // ── Defaults (testDefaultsExhaustive, testAllDefaultsHaveModifier, testNoDefaultDuplicates) ──
 
@@ -83,7 +83,7 @@ test("only the island toggle is off by default; the one not ported yet is reserv
   }
   assert.deepEqual(activeKeys({}).map(([id]) => id), [
     "openChat", "goToAlert", "jumpToTerminal", "nextPill", "prevPill", "muteToggle", "desktopToggle",
-    "wardrobeToggle", "askSelection",
+    "wardrobeToggle", "askSelection", "dashboardToggle",
   ]);
   // The Mac's ⌃⌥D, on the same letter.
   assert.equal(SHORTCUTS.find((d) => d.id === "desktopToggle").defaultKeys, "Ctrl+Alt+D");

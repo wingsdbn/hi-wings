@@ -225,6 +225,11 @@ export const Bridge = {
   /** The bubble over the selection asks to be put away (bubble.rs). */
   bubbleClose: () => call<void>("bubble_close"),
 
+  /** The dashboard panel (dashboard.rs): is anyone watching, and its picture. */
+  dashboardOpen: () => call<boolean>("dashboard_open"),
+  dashboardToggle: () => call<boolean>("dashboard_toggle"),
+  dashboardPublish: (snapshot: unknown) => call<void>("dashboard_publish", { snapshot }),
+
   /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
   /** Folds the window to `width`×`height` (the closed island) or grows it back to the panel. */
   setCollapsed: (collapsed: boolean, width?: number, height?: number) =>

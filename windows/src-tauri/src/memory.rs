@@ -211,6 +211,67 @@ fn split_markers(answer: &str) -> (String, Vec<String>) {
     (clean.trim().to_string(), found)
 }
 
+// ── Reading the turn back, when the model will not mark it ───────────────────
+
+/// The whole prompt of the second look. One job, nothing else: a small model
+/// obeys this far better than the same rule buried at the end of Plume's
+/// prompt, the user's own instructions and the memory itself.
+const GLEAN: &str = "You read one message a user sent their assistant, and you do nothing else.
+
+If it tells you something about the user that will still matter next week — their name, their work, their machine, their tools, a preference, a decision they made — answer with that one fact, as one short sentence, in the user's own language, reusing their words.
+
+If it does not, answer with exactly: NONE
+
+Never explain, never greet, never add anything. Your whole answer is the fact, or NONE.";
+
+/// What the model says when there is nothing to keep.
+const NOTHING: &str = "NONE";
+
+/// Reads `question` back and keeps what it holds, after the user already has
+/// their answer. Costs a second request, so it runs only where it is needed:
+/// a model the user runs themselves, which is free and is the one that skips
+/// the marker. The big providers follow the marker well and pay per token.
+///
+/// Measured on llama3.2:3b: told to end its reply with the marker, it kept
+/// about one fact in four and missed "mon nom chinois est 柏坤" — exactly the
+/// kind of thing the memory is for.
+pub async fn glean(settings: &crate::settings::Settings, question: &str) {
+    let provider = settings.chat_provider.as_str();
+    let Some(server) = crate::local_chat::server(settings, provider) else { return };
+    let model = crate::chat::model_for(settings, provider);
+    let answer = match crate::local_chat::ask(&server, &model, GLEAN, question).await {
+        Ok(answer) => answer,
+        Err(err) => {
+            crate::log::line(format!("memory: the second look failed: {err}"));
+            return;
+        }
+    };
+    let Some(fact) = usable(&answer) else { return };
+    if !grounded(question, &fact) {
+        crate::log::line("memory: the second look invented something, dropped");
+        return;
+    }
+    crate::log::line("memory: kept on the second look");
+    remember(&fact);
+}
+
+/// The fact in what the model answered, or none when it said there was none.
+/// A small model wraps its answer in quotes, prefixes it, or writes a whole
+/// sentence about having nothing: all of that is read as nothing.
+fn usable(answer: &str) -> Option<String> {
+    let line = answer.trim().lines().next()?.trim();
+    let line = line.trim_matches(|c| matches!(c, '"' | '«' | '»' | '\'' | '`' | ' ')).trim();
+    if line.is_empty() || line.len() > MAX_FACT_CHARS * 2 {
+        return None;
+    }
+    // "NONE", "NONE.", "none" — and an answer that merely mentions it.
+    let bare = line.trim_end_matches(['.', '!']).trim();
+    if bare.eq_ignore_ascii_case(NOTHING) || line.to_uppercase().contains(NOTHING) {
+        return None;
+    }
+    Some(line.to_string())
+}
+
 // ── Reading ───────────────────────────────────────────────────────────────────
 
 /// What the model is told it knows, for this question. Empty while the memory
@@ -263,11 +324,49 @@ fn choose<'a>(facts: &'a [Fact], question: &str) -> Vec<&'a Fact> {
 
 /// The words worth matching on: four letters or more, lowercased. Short ones
 /// ("the", "and", "pour") match everything and tell us nothing.
+///
+/// Chinese and Japanese are cut differently: they have no spaces, so the
+/// whole sentence would be one run that only an exact repeat could match, and
+/// a two-character name would fall under the four-letter floor. Each run of
+/// them is cut into overlapping pairs instead — the usual size of a word in
+/// those scripts, and short enough that a name is found.
 fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 4)
-        .map(|w| w.to_lowercase())
-        .collect()
+    let mut out = Vec::new();
+    for token in text.split(|c: char| !c.is_alphanumeric()) {
+        let mut run: Vec<char> = Vec::new();
+        for c in token.chars() {
+            if is_ideograph(c) {
+                run.push(c);
+            } else {
+                pairs(&mut out, &mut run);
+            }
+        }
+        pairs(&mut out, &mut run);
+        // What is left is a word in a script that uses spaces.
+        let latin: String = token.chars().filter(|c| !is_ideograph(*c)).collect();
+        if latin.chars().count() >= 4 {
+            out.push(latin.to_lowercase());
+        }
+    }
+    out
+}
+
+/// Han characters, and the Japanese kana written beside them.
+fn is_ideograph(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F)
+}
+
+/// Every adjacent pair of `run`, emptying it. One character alone is as
+/// common as a single letter and would match almost anything; a lone
+/// character on its own is kept only when that is the whole run.
+fn pairs(out: &mut Vec<String>, run: &mut Vec<char>) {
+    if run.len() == 1 {
+        out.push(run[0].to_string());
+    }
+    for pair in run.windows(2) {
+        out.push(pair.iter().collect());
+    }
+    run.clear();
 }
 
 // ── Settings → Chat → What hi-wings remembers ─────────────────────────────────
@@ -342,6 +441,78 @@ mod tests {
         assert_eq!(clean, "Text.");
         assert!(found.is_empty());
         assert_eq!(split_markers("Nothing to keep."), ("Nothing to keep.".to_string(), vec![]));
+    }
+
+    /// The user lives in China and writes Chinese. Chinese has no spaces, so
+    /// splitting on them gives one long run that only an exact repeat could
+    /// ever match, and a two-character name is shorter than the four-letter
+    /// floor — nothing would ever be remembered from a Chinese sentence.
+    /// What the second look answers, and what hi-wings makes of it. A small
+    /// model never answers as cleanly as it was asked to.
+    #[test]
+    fn the_second_look_reads_a_small_models_answer() {
+        // The clean case.
+        assert_eq!(usable("Son nom chinois est 柏坤").as_deref(), Some("Son nom chinois est 柏坤"));
+        // Said in quotes, or with a stray blank line first.
+        assert_eq!(usable("
+
+\"Il code en Rust\"").as_deref(), Some("Il code en Rust"));
+        assert_eq!(usable("« Il travaille le soir »").as_deref(), Some("Il travaille le soir"));
+        // Nothing to keep, however it says so.
+        for nothing in ["NONE", "none", "NONE.", "  NONE  ", "NONE
+There is nothing durable here."] {
+            assert_eq!(usable(nothing), None, "{nothing:?}");
+        }
+        // It chattered instead of answering: that is not a fact either.
+        assert_eq!(usable("I could not find NONE of the facts you wanted"), None);
+        assert_eq!(usable(""), None);
+        assert_eq!(usable("   
+  "), None);
+        // An essay is not one short sentence.
+        assert_eq!(usable(&"x".repeat(MAX_FACT_CHARS * 2 + 1)), None);
+    }
+
+    /// What llama3.2:3b really answered on 1 December, kept as the bench it
+    /// was. Asked on its own it found all three facts, where the marker in
+    /// Plume's prompt had found one in four — and when there was nothing to
+    /// find it answered the question instead of saying NONE, which is what
+    /// `grounded` is there for.
+    #[test]
+    fn the_second_look_measured_against_a_small_model() {
+        let found = [
+            ("mon nom chinois est 柏坤", "Votre nom chinois est 柏坤."),
+            ("Je suis David, je code hi-wings en Rust et en TypeScript.", "Je suis David."),
+            ("Je travaille surtout le soir, et je prefere les reponses courtes.", "Travaille le soir."),
+        ];
+        for (asked, answered) in found {
+            let fact = usable(answered).unwrap_or_else(|| panic!("{answered:?} is a fact"));
+            assert!(grounded(asked, &fact), "{asked:?} -> {fact:?}");
+        }
+        let strayed = [
+            ("Combien font 17 fois 4 ?", "68"),
+            ("Raconte-moi une blague courte.", "UNE personne demanda à un barbier : pourquoi"),
+        ];
+        for (asked, answered) in strayed {
+            let kept = usable(answered).is_some_and(|f| grounded(asked, &f));
+            assert!(!kept, "{answered:?} is not a fact about the user");
+        }
+    }
+
+    /// The second look proposes like the marker does: the same check decides.
+    #[test]
+    fn the_second_look_cannot_invent_either() {
+        let asked = "Raconte-moi une blague courte.";
+        let invented = usable("David travaille en Chine").unwrap();
+        assert!(!grounded(asked, &invented));
+    }
+
+    #[test]
+    fn chinese_is_matched_too() {
+        assert!(grounded("mon nom chinois est 柏坤", "Son nom chinois est 柏坤"));
+        assert!(grounded("我的中文名字是柏坤", "他的中文名字是柏坤"));
+        assert!(grounded("我住在武汉", "他住在武汉"));
+        // Still not a free pass: unrelated Chinese does not match.
+        assert!(!grounded("我喜欢喝咖啡", "他的生日是十月"));
     }
 
     #[test]

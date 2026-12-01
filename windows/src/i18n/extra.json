@@ -3121,6 +3121,21 @@
       "ko": "15분 동안 아무도 말하지 않아 hi-wings가 통화 녹음을 멈췄습니다.",
       "ja": "15 分間だれも話していないため、hi-wings は通話の録音を止めました。"
     },
+    "None running.": {
+      "fr": "Aucun en cours.",
+      "es": "Ninguno en marcha.",
+      "pt-BR": "Nenhum em execução.",
+      "de": "Keiner läuft.",
+      "tr": "Çalışan yok.",
+      "id": "Tidak ada yang berjalan.",
+      "ru": "Ничего не запущено.",
+      "zh-Hans": "没有在运行的。",
+      "ja": "動いているものはありません。",
+      "ko": "실행 중인 것이 없습니다.",
+      "hi": "कोई नहीं चल रहा।",
+      "bn": "কিছুই চলছে না।",
+      "ar": "لا شيء قيد التشغيل."
+    },
     "Not a valid address: {address}": {
       "zh-Hans": "不是有效的地址：{address}",
       "hi": "मान्य पता नहीं: {address}",
@@ -3270,6 +3285,36 @@
       "tr": "Hiçbir veri bilgisayarından çıkmaz: sunucu bu bilgisayarda çalışır.",
       "ko": "PC 밖으로는 아무것도 안 나가요. 서버가 이 컴퓨터에서 돌아가요.",
       "ja": "何も PC の外に出ません：サーバーはこのパソコンで動いています。"
+    },
+    "Nothing on the agenda.": {
+      "fr": "Rien à l'agenda.",
+      "es": "Nada en la agenda.",
+      "pt-BR": "Nada na agenda.",
+      "de": "Nichts im Kalender.",
+      "tr": "Takvimde bir şey yok.",
+      "id": "Tidak ada agenda.",
+      "ru": "В календаре пусто.",
+      "zh-Hans": "日程上没有安排。",
+      "ja": "予定はありません。",
+      "ko": "일정이 없습니다.",
+      "hi": "कैलेंडर में कुछ नहीं।",
+      "bn": "ক্যালেন্ডারে কিছু নেই।",
+      "ar": "لا شيء في الجدول."
+    },
+    "Nothing unread.": {
+      "fr": "Rien de non lu.",
+      "es": "Nada sin leer.",
+      "pt-BR": "Nada não lido.",
+      "de": "Nichts Ungelesenes.",
+      "tr": "Okunmamış bir şey yok.",
+      "id": "Tidak ada yang belum dibaca.",
+      "ru": "Непрочитанного нет.",
+      "zh-Hans": "没有未读。",
+      "ja": "未読はありません。",
+      "ko": "읽지 않은 메일이 없습니다.",
+      "hi": "कुछ भी अपठित नहीं।",
+      "bn": "অপঠিত কিছু নেই।",
+      "ar": "لا شيء غير مقروء."
     },
     "Nothing yet — it starts keeping things as you talk to it.": {
       "fr": "Rien encore — il commencera à retenir au fil de vos échanges.",
@@ -4530,6 +4575,21 @@
       "tr": "Haftalık özetimi telefonda göster",
       "ko": "iPhone에서 내 주간 리캡 보기",
       "ja": "週間まとめをスマートフォンに表示"
+    },
+    "Show or hide the dashboard": {
+      "fr": "Afficher ou masquer le tableau de bord",
+      "es": "Mostrar u ocultar el panel",
+      "pt-BR": "Mostrar ou ocultar o painel",
+      "de": "Übersicht ein- oder ausblenden",
+      "tr": "Panoyu göster veya gizle",
+      "id": "Tampilkan atau sembunyikan dasbor",
+      "ru": "Показать или скрыть панель",
+      "zh-Hans": "显示或隐藏仪表板",
+      "ja": "ダッシュボードの表示を切り替える",
+      "ko": "대시보드 보이기 또는 숨기기",
+      "hi": "डैशबोर्ड दिखाएँ या छिपाएँ",
+      "bn": "ড্যাশবোর্ড দেখান বা লুকান",
+      "ar": "إظهار لوحة المعلومات أو إخفاؤها"
     },
     "Show other coding agents in the island. hi-wings adds its entries to each agent's own config: you see the exact change and where the backup goes before anything is written, and uninstalling removes only what hi-wings added.": {
       "zh-Hans": "在岛中显示其他编程代理。hi-wings 会把自己的条目添加到各代理的配置中：写入之前，你会看到确切的改动和备份位置；卸载只会移除 hi-wings 添加的内容。",
@@ -7065,6 +7125,21 @@
       "tr": "bilinmiyor",
       "ko": "알 수 없음",
       "ja": "不明"
+    },
+    "waiting for you": {
+      "fr": "t'attend",
+      "es": "te espera",
+      "pt-BR": "esperando você",
+      "de": "wartet auf dich",
+      "tr": "seni bekliyor",
+      "id": "menunggumu",
+      "ru": "ждёт вас",
+      "zh-Hans": "在等你",
+      "ja": "あなた待ち",
+      "ko": "기다리는 중",
+      "hi": "आपका इंतज़ार",
+      "bn": "আপনার অপেক্ষায়",
+      "ar": "بانتظارك"
     },
     "with your agents": {
       "zh-Hans": "与智能体共处",
