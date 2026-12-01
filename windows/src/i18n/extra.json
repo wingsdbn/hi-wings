@@ -1111,6 +1111,21 @@
       "ko": "복사됨: 세션의 터미널에 붙여 넣으세요.",
       "ja": "コピーしました：セッションのターミナルに貼り付けてください。"
     },
+    "Copy the last answer": {
+      "zh-Hans": "复制最后一条回答",
+      "hi": "अंतिम उत्तर कॉपी करें",
+      "es": "Copiar la última respuesta",
+      "ar": "نسخ آخر إجابة",
+      "fr": "Copier la dernière réponse",
+      "bn": "শেষ উত্তর কপি করুন",
+      "pt-BR": "Copiar a última resposta",
+      "ru": "Скопировать последний ответ",
+      "id": "Salin jawaban terakhir",
+      "de": "Letzte Antwort kopieren",
+      "tr": "Son yanıtı kopyala",
+      "ko": "마지막 답변 복사",
+      "ja": "最後の回答をコピー"
+    },
     "Copying images isn't available here — use Save image.": {
       "zh-Hans": "此处无法复制图片 — 请使用“保存图片”。",
       "hi": "यहाँ छवियाँ कॉपी नहीं हो सकतीं — “छवि सहेजें” का उपयोग करें।",
@@ -7491,6 +7506,62 @@
       },
       "ja": {
         "other": "モデル {count} 個"
+      }
+    },
+    "{count} more lines": {
+      "zh-Hans": {
+        "other": "还有 {count} 行"
+      },
+      "hi": {
+        "one": "{count} और पंक्ति",
+        "other": "{count} और पंक्तियाँ"
+      },
+      "es": {
+        "one": "{count} línea más",
+        "other": "{count} líneas más"
+      },
+      "ar": {
+        "zero": "{count} سطر",
+        "one": "سطر واحد إضافي",
+        "two": "سطران إضافيان",
+        "few": "{count} أسطر إضافية",
+        "many": "{count} سطرًا إضافيًا",
+        "other": "{count} سطر إضافي"
+      },
+      "fr": {
+        "one": "{count} ligne de plus",
+        "other": "{count} lignes de plus"
+      },
+      "bn": {
+        "one": "আরও {count}টি লাইন",
+        "other": "আরও {count}টি লাইন"
+      },
+      "pt-BR": {
+        "one": "mais {count} linha",
+        "other": "mais {count} linhas"
+      },
+      "ru": {
+        "one": "ещё {count} строка",
+        "few": "ещё {count} строки",
+        "many": "ещё {count} строк",
+        "other": "ещё {count} строки"
+      },
+      "id": {
+        "other": "{count} baris lagi"
+      },
+      "de": {
+        "one": "{count} weitere Zeile",
+        "other": "{count} weitere Zeilen"
+      },
+      "tr": {
+        "one": "{count} satır daha",
+        "other": "{count} satır daha"
+      },
+      "ko": {
+        "other": "{count}줄 더"
+      },
+      "ja": {
+        "other": "他 {count} 行"
       }
     },
     "{count} repos": {

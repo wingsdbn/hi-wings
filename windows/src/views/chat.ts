@@ -340,6 +340,12 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
 
   let sending = false;
   let renderedCount = -1;
+  /** The messages the log holds, in order, so a tick can append only what is new. */
+  let drawn: number[] = [];
+  /** The typing dots while they sit in the log, so they can be taken out again. */
+  let dots: HTMLElement | null = null;
+  /** The log must be rebuilt whole: a streamed answer is giving way to the real one. */
+  let stale = false;
   // A local model answers token by token: where its text so far is shown.
   let live: HTMLElement | null = null;
   // Does the view ride the bottom, and what has the reader missed (core/follow.ts).
@@ -447,6 +453,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       live = null;
       pendingText = null;
       renderedCount = -1; // the finished answer replaces the streamed one
+      stale = true; // ...so that one redraw, and only that one, rebuilds the log
       drawModelButton();
       State.notify();
       onHeightChange();
@@ -501,9 +508,23 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       const count = State.chatHistory.length + (thinking ? 0.5 : 0);
       if (count !== renderedCount && !live) {
         renderedCount = count;
-        clear(log);
-        for (const m of State.chatHistory) log.append(bubble(m));
-        if (thinking) log.append(typingDots());
+        const ids = State.chatHistory.map((m) => m.id);
+        // Appending is the ordinary case: a turn ends and a message or two
+        // arrive. Rebuilding the log whole would re-parse every earlier
+        // message's markdown on every single turn — the one cost a long
+        // transcript on a slow machine cannot carry. So the log is cleared
+        // only when the history is no longer what is drawn plus more.
+        if (stale || ids.length < drawn.length || !drawn.every((id, i) => id === ids[i])) {
+          clear(log);
+          drawn = [];
+          dots = null;
+          stale = false;
+        }
+        dots?.remove();
+        dots = null;
+        for (const m of State.chatHistory.slice(drawn.length)) log.append(bubble(m));
+        drawn = ids;
+        if (thinking) log.append((dots = typingDots()));
         // What the log did not have yet feeds the pill while the reader is away.
         const added = State.chatHistory.length - shown;
         shown = State.chatHistory.length;
