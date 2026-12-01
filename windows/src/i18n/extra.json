@@ -4486,6 +4486,21 @@
       "ko": "설정에서 QR 코드를 스캔해 주세요",
       "ja": "設定で QR コードを読み取ってください"
     },
+    "Seat {seat}": {
+      "zh-Hans": "座位 {seat}",
+      "hi": "सीट {seat}",
+      "es": "Asiento {seat}",
+      "ar": "مقعد {seat}",
+      "fr": "Place {seat}",
+      "bn": "আসন {seat}",
+      "pt-BR": "Assento {seat}",
+      "ru": "Место {seat}",
+      "id": "Kursi {seat}",
+      "de": "Platz {seat}",
+      "tr": "Koltuk {seat}",
+      "ko": "좌석 {seat}",
+      "ja": "座席 {seat}"
+    },
     "Secret key": {
       "zh-Hans": "私密密钥",
       "hi": "सीक्रेट कुंजी",
