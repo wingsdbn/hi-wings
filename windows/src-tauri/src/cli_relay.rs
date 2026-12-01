@@ -498,14 +498,31 @@ pub async fn send(
     let text = if cli == Cli::Claude {
         // Reading a dropped file, Claude Code reads it itself and gets no web at all.
         let inbox = crate::files::inbox_dir();
-        let tools: &[&str] = if reads_file { &["Read"] } else { &["WebSearch", "WebFetch"] };
+        // The user gave Plume a folder to look at (Settings -> Chat), so this
+        // turn may find, search and read files in it. Looking only: nothing
+        // here writes a file or runs a command. Dropping a file keeps the
+        // narrower leash it already had — that turn is about that one file.
+        let looking = (!reads_file).then(crate::agent_scope::allowed).flatten();
+        let tools: &[&str] = match (reads_file, looking.is_some()) {
+            (true, _) => &["Read"],
+            (false, true) => crate::agent_scope::LOOK,
+            (false, false) => &["WebSearch", "WebFetch"],
+        };
+        let read_dir = match (&looking, reads_file) {
+            (Some(dir), _) => Some(dir.as_path()),
+            (None, true) => Some(inbox.as_path()),
+            (None, false) => None,
+        };
+        if let Some(dir) = read_dir.filter(|_| looking.is_some()) {
+            crate::log::line(format!("agent: looking in {}", dir.display()));
+        }
         let prompt = claude_code::chat_prompt(&turn.history, turn.first, context.as_ref(), &query);
         claude_code::ask(&claude_code::Request {
             model,
             system: &system,
             prompt: &prompt,
             tools,
-            read_dir: reads_file.then_some(inbox.as_path()),
+            read_dir,
             timeout: CHAT_TIMEOUT,
         })
         .await?

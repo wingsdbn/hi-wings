@@ -3,6 +3,7 @@
 mod agent_hooks;
 mod agents;
 mod agy_approvals;
+mod agent_scope;
 mod agy_rules;
 mod bubble;
 mod chat;
@@ -920,6 +921,7 @@ pub fn run() {
             dashboard::dashboard_toggle,
             dashboard::dashboard_publish,
             dashboard::dashboard_drag,
+            agent_scope::agent_dir_check,
             memory::memory_list,
             memory::memory_forget,
             memory::memory_clear,

@@ -45,6 +45,31 @@ contributors who wrote that code.
   OpenAI's. So the assistant that "worked very well" was answering from Zhipu
   all along. `glm-4-flash` is free and calls tools — verified from this
   machine: it answered `open_app {"name": "Spotify"}` in 135 tokens.
+- **Plume can look at one folder of yours.** It could answer about anything
+  except the work in front of you: the only file it ever saw was one dropped
+  on the island. Settings → Chat now takes a folder, and a chat turn may
+  find, search and read files inside it — your own project, answered from
+  your own code.
+  Nothing was added to do this. hi-wings already runs Claude Code for a turn
+  (cli_relay.rs), on a short leash of two tools and an empty folder of its
+  own; the folder and the three reading tools are handed to the same run. No
+  second agent loop, no Node dependency, nothing new running.
+  **Looking is reading.** `Write`, `Edit` and `Bash` are not in it and a test
+  says so: writing and running commands are a separate decision, with an
+  approval in front of them, and that is not built. A folder is refused
+  unless nothing can be lost by its being read — never a whole drive, never
+  the home folder itself, never one holding credentials, and a path is
+  resolved before it is judged, so `..` and links cannot walk around the
+  rules. Empty by default: hi-wings sees exactly what it saw before until you
+  name a folder, and the folder is checked again on every turn, because a
+  folder can move or be on a drive that is gone.
+  The tests found two faults while being written. Windows puts its temporary
+  folder inside `AppData`, which is refused on purpose — no project lives
+  there, but browser profiles and token stores do. And a blanket rule on
+  "windows" would have made it impossible to let Plume look at hi-wings
+  itself, whose source sits in `hi-wings\windows\`: the system's folders are
+  refused only at the top of a drive, where the name means something.
+
 - **The bubble: what you have selected, answered where you are looking.**
   Asking about something on screen meant leaving it — copy, open the island,
   paste, read, go back. Select text in any application and press Ctrl+Alt+B:

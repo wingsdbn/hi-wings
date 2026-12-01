@@ -232,6 +232,9 @@ export const Bridge = {
   /** Follow the pointer until the button comes up, then keep the spot. */
   dashboardDrag: () => call<void>("dashboard_drag"),
 
+  /** Empty when the folder may be looked at, the reason when it may not. */
+  agentDirCheck: (path: string) => call<string>("agent_dir_check", { path }),
+
   /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
   /** Folds the window to `width`×`height` (the closed island) or grows it back to the panel. */
   setCollapsed: (collapsed: boolean, width?: number, height?: number) =>

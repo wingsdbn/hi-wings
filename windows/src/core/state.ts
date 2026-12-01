@@ -174,6 +174,14 @@ export interface Settings {
     onDesktop: boolean;
     spot: { x: number; y: number; space: string } | null;
   };
+  /** Where the dashboard panel was last dragged. Rust owns it. */
+  dashboardSpot?: { x: number; y: number; space: string } | null;
+  /**
+   * A folder the user let Plume look at: find, search and read inside it,
+   * nothing else. Empty or absent leaves it with only the inbox, as before.
+   * Rust checks it again on every turn (agent_scope.rs).
+   */
+  agentDir?: string | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -200,6 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chatProvider: "anthropic",
   chatModels: {},
   persona: "",
+  agentDir: null,
   chatSubscriptions: {},
   ollamaUrl: "",
   lmstudioUrl: "",

@@ -663,6 +663,68 @@ function personaSection(): HTMLElement {
  * from the file rather than from what the panel believes: a removal that
  * failed then shows the fact still there, instead of hiding it.
  */
+/**
+ * The one folder Plume may look at. Empty — the default — leaves it with only
+ * the inbox, which is how hi-wings has always worked.
+ *
+ * Looking is reading: find files, search their contents, open one. Nothing
+ * here writes a file or runs a command; that is a separate decision with an
+ * approval in front of it, and it is not built yet. Rust checks the folder
+ * again on every turn, so one that moves or disappears is simply not used.
+ */
+function agentFolderSection(): HTMLElement {
+  const input = h("input", {
+    type: "text",
+    placeholder: "D:\repos\mon-projet",
+    spellcheck: "false",
+    style: "flex:1 1 auto;min-width:0",
+  }) as HTMLInputElement;
+  input.value = settings.agentDir ?? "";
+  const why = h("div", { class: "hint", style: "color:#f4505e" });
+  const saveBtn = h("button", { text: CHAT_STRINGS.save });
+  const clearBtn = h("button", { class: "danger", text: CHAT_STRINGS.remove });
+  const dotEl = statusDot(Boolean(settings.agentDir));
+
+  const judge = async (path: string) => {
+    why.textContent = path.trim() ? ((await Bridge.agentDirCheck(path)) ?? "") : "";
+    saveBtn.disabled = why.textContent !== "";
+  };
+  input.addEventListener("input", () => void judge(input.value));
+
+  const store = async (value: string | null) => {
+    try {
+      await Bridge.saveSettings({ ...settings, agentDir: value });
+      settings.agentDir = value;
+      dotEl.style.background = value ? "#22c55e" : "#f4505e";
+    } catch {
+      dotEl.style.background = "#f5a524";
+    }
+  };
+  saveBtn.addEventListener("click", () => {
+    const value = input.value.trim();
+    if (!value || why.textContent) return;
+    void store(value);
+  });
+  clearBtn.addEventListener("click", () => {
+    input.value = "";
+    why.textContent = "";
+    saveBtn.disabled = false;
+    void store(null);
+  });
+
+  return h(
+    "section",
+    {},
+    h("h2", {}, statusDot(Boolean(settings.agentDir)), h("span", { text: t("What Plume may look at") })),
+    h("div", {
+      class: "hint",
+      text: t("One folder Plume can find, search and read files in, to answer about your own work. It never writes anything and never runs a command. Leave it empty and it sees nothing but the files you drop on the island."),
+    }),
+    h("div", { class: "row" }, input, saveBtn, clearBtn, dotEl),
+    why,
+  );
+}
+
 function memorySection(): HTMLElement {
   const list = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
   const footer = h("div", { class: "row", style: "justify-content:flex-end" });
@@ -1623,7 +1685,7 @@ async function render() {
     general: () => [generalSection()],
     pills: () => [activePillsSection(connected)],
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection(), memorySection()],
+    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection(), agentFolderSection(), memorySection()],
     integrations: () => [integrationsSection(present), ...whatsappSections()],
     phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
     shortcuts: () => [shortcutsSection(shortcutReport)],

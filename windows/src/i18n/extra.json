@@ -121,6 +121,21 @@
       "ko": "나만의 단축키…",
       "ja": "自分のショートカット…"
     },
+    "A whole drive is too much. Pick a project folder inside it.": {
+      "fr": "Un disque entier, c'est trop. Choisis un dossier de projet dedans.",
+      "es": "Un disco entero es demasiado. Elige una carpeta de proyecto dentro.",
+      "pt-BR": "Um disco inteiro é demais. Escolha uma pasta de projeto dentro dele.",
+      "de": "Ein ganzes Laufwerk ist zu viel. Wähle einen Projektordner darin.",
+      "tr": "Bütün bir sürücü fazla. İçinden bir proje klasörü seç.",
+      "id": "Satu drive penuh terlalu banyak. Pilih folder proyek di dalamnya.",
+      "ru": "Целый диск — это слишком. Выберите папку проекта внутри.",
+      "zh-Hans": "整个磁盘太多了。请选里面的一个项目文件夹。",
+      "ja": "ドライブ全体は広すぎます。その中のプロジェクトフォルダーを選んでください。",
+      "ko": "드라이브 전체는 너무 넓습니다. 그 안의 프로젝트 폴더를 고르세요.",
+      "hi": "पूरी ड्राइव बहुत ज़्यादा है। उसके अंदर कोई प्रोजेक्ट फ़ोल्डर चुनें।",
+      "bn": "পুরো ড্রাইভ অনেক বেশি। ভেতরের একটি প্রকল্প ফোল্ডার বাছুন।",
+      "ar": "قرص كامل كثير جدًا. اختر مجلد مشروع بداخله."
+    },
     "API error {code}": {
       "zh-Hans": "API 错误 {code}",
       "hi": "API त्रुटि {code}",
@@ -3421,6 +3436,21 @@
       "ko": "휴대폰에서: WhatsApp › 설정 › 연결된 기기 › 기기 연결로 들어가서 이 코드를 스캔해 주세요.",
       "ja": "スマートフォンで：WhatsApp › 設定 › リンク済みデバイス › デバイスをリンク、そしてこのコードを読み取ってください。"
     },
+    "One folder Plume can find, search and read files in, to answer about your own work. It never writes anything and never runs a command. Leave it empty and it sees nothing but the files you drop on the island.": {
+      "fr": "Un dossier où Plume peut trouver, chercher et lire des fichiers, pour répondre sur ton propre travail. Il n'écrit jamais rien et ne lance jamais de commande. Laisse-le vide et il ne voit que les fichiers que tu déposes sur l'île.",
+      "es": "Una carpeta donde Plume puede encontrar, buscar y leer archivos, para responder sobre tu trabajo. Nunca escribe nada ni ejecuta ningún comando. Déjala vacía y solo verá los archivos que sueltes en la isla.",
+      "pt-BR": "Uma pasta onde a Plume pode encontrar, buscar e ler arquivos, para responder sobre o seu trabalho. Ela nunca escreve nada nem executa comandos. Deixe vazia e ela só verá os arquivos que você soltar na ilha.",
+      "de": "Ein Ordner, in dem Plume Dateien finden, durchsuchen und lesen darf, um über deine eigene Arbeit zu antworten. Sie schreibt nie etwas und führt nie einen Befehl aus. Lass ihn leer, dann sieht sie nur, was du auf die Insel ziehst.",
+      "tr": "Plume'un dosya bulup arayabileceği ve okuyabileceği tek klasör — kendi işin hakkında yanıt vermesi için. Asla bir şey yazmaz, asla komut çalıştırmaz. Boş bırakırsan yalnızca adaya bıraktığın dosyaları görür.",
+      "id": "Satu folder tempat Plume boleh mencari dan membaca berkas, untuk menjawab soal pekerjaanmu. Ia tidak pernah menulis apa pun dan tidak pernah menjalankan perintah. Biarkan kosong dan ia hanya melihat berkas yang kamu jatuhkan ke pulau.",
+      "ru": "Одна папка, где Plume может искать и читать файлы, чтобы отвечать о вашей работе. Он ничего не пишет и не выполняет команд. Оставьте пустым — и он увидит только файлы, брошенные на остров.",
+      "zh-Hans": "一个文件夹，Plume 可以在里面查找、搜索和读取文件，以便回答你自己的工作。它从不写入任何东西，也从不运行命令。留空的话，它只能看到你拖到岛上的文件。",
+      "ja": "Plume がファイルを探し、検索し、読んでよいフォルダーを一つ。あなた自身の仕事について答えるためのものです。書き込みは一切せず、コマンドも実行しません。空のままなら、島に落としたファイルしか見えません。",
+      "hi": "एक फ़ोल्डर जिसमें Plume फ़ाइलें ढूँढ़, खोज और पढ़ सकता है, ताकि वह आपके काम के बारे में जवाब दे सके। वह कभी कुछ नहीं लिखता और कोई कमांड नहीं चलाता। खाली छोड़ें तो उसे केवल वही फ़ाइलें दिखेंगी जो आप आइलैंड पर छोड़ते हैं।",
+      "ko": "Plume가 파일을 찾고 검색하고 읽을 수 있는 폴더 하나. 당신의 작업에 대해 답하기 위한 것입니다. 아무것도 쓰지 않고 명령도 실행하지 않습니다. 비워 두면 아일랜드에 올린 파일만 봅니다.",
+      "bn": "একটি ফোল্ডার যেখানে Plume ফাইল খুঁজতে, অনুসন্ধান করতে ও পড়তে পারে, আপনার কাজ নিয়ে উত্তর দিতে। সে কখনও কিছু লেখে না, কোনো কমান্ডও চালায় না। খালি রাখলে সে কেবল আইল্যান্ডে রাখা ফাইলই দেখে।",
+      "ar": "مجلد واحد يمكن لـ Plume أن يبحث فيه ويقرأ ملفاته، ليجيب عن عملك أنت. لا يكتب شيئًا أبدًا ولا ينفّذ أي أمر. اتركه فارغًا فلن يرى سوى الملفات التي تُسقطها على الجزيرة."
+    },
     "Only a file dropped on the island can be sent with a question.": {
       "zh-Hans": "只有拖放到岛上的文件才能随问题一起发送。",
       "hi": "सवाल के साथ केवल वही फ़ाइल भेजी जा सकती है जो island पर छोड़ी गई हो।",
@@ -4876,6 +4906,21 @@
       "ko": "텍스트만",
       "ja": "テキストのみ"
     },
+    "That folder holds private things. Pick a project folder.": {
+      "fr": "Ce dossier contient des choses privées. Choisis un dossier de projet.",
+      "es": "Esa carpeta guarda cosas privadas. Elige una carpeta de proyecto.",
+      "pt-BR": "Essa pasta guarda coisas privadas. Escolha uma pasta de projeto.",
+      "de": "Dieser Ordner enthält Privates. Wähle einen Projektordner.",
+      "tr": "O klasörde özel şeyler var. Bir proje klasörü seç.",
+      "id": "Folder itu menyimpan hal pribadi. Pilih folder proyek.",
+      "ru": "В этой папке личные данные. Выберите папку проекта.",
+      "zh-Hans": "那个文件夹里有私密内容。请选一个项目文件夹。",
+      "ja": "そのフォルダーには私的なものが入っています。プロジェクトフォルダーを選んでください。",
+      "ko": "그 폴더에는 사적인 것이 들어 있습니다. 프로젝트 폴더를 고르세요.",
+      "hi": "उस फ़ोल्डर में निजी चीज़ें हैं। कोई प्रोजेक्ट फ़ोल्डर चुनें।",
+      "bn": "ওই ফোল্ডারে ব্যক্তিগত জিনিস আছে। একটি প্রকল্প ফোল্ডার বাছুন।",
+      "ar": "ذلك المجلد يحوي أشياء خاصة. اختر مجلد مشروع."
+    },
     "That key can't be used in a shortcut.": {
       "zh-Hans": "这个键不能用于快捷键。",
       "hi": "उस कुंजी का शॉर्टकट में उपयोग नहीं हो सकता।",
@@ -5566,6 +5611,21 @@
       "ko": "업데이트가 안 됐어요",
       "ja": "アップデートできませんでした"
     },
+    "There is no folder there.": {
+      "fr": "Il n'y a pas de dossier là.",
+      "es": "Ahí no hay ninguna carpeta.",
+      "pt-BR": "Não há pasta aí.",
+      "de": "Dort ist kein Ordner.",
+      "tr": "Orada klasör yok.",
+      "id": "Tidak ada folder di sana.",
+      "ru": "Там нет папки.",
+      "zh-Hans": "那里没有文件夹。",
+      "ja": "そこにフォルダーはありません。",
+      "ko": "그곳에 폴더가 없습니다.",
+      "hi": "वहाँ कोई फ़ोल्डर नहीं है।",
+      "bn": "সেখানে কোনো ফোল্ডার নেই।",
+      "ar": "لا يوجد مجلد هناك."
+    },
     "These shortcuts are registered with your desktop. It may ask you to confirm them or to pick other keys; when it says which keys it uses, they show next to each shortcut.": {
       "zh-Hans": "这些快捷键已在你的桌面注册。桌面可能会请你确认，或选择其他按键；如果它告知所用的按键，会显示在每个快捷键旁边。",
       "hi": "ये शॉर्टकट आपके डेस्कटॉप के साथ पंजीकृत हैं। वह आपसे इनकी पुष्टि करने या दूसरी कुंजियाँ चुनने को कह सकता है; जब वह बताता है कि कौन-सी कुंजियाँ इस्तेमाल होती हैं, तो वे हर शॉर्टकट के आगे दिखती हैं।",
@@ -6181,6 +6241,21 @@
       "ko": "수요일",
       "ja": "水曜日"
     },
+    "What Plume may look at": {
+      "fr": "Ce que Plume peut regarder",
+      "es": "Lo que Plume puede mirar",
+      "pt-BR": "O que a Plume pode ver",
+      "de": "Was Plume ansehen darf",
+      "tr": "Plume'un bakabilecekleri",
+      "id": "Yang boleh dilihat Plume",
+      "ru": "Что Plume может смотреть",
+      "zh-Hans": "Plume 可以查看的内容",
+      "ja": "Plume が見てよいもの",
+      "ko": "Plume가 볼 수 있는 것",
+      "hi": "Plume क्या देख सकता है",
+      "bn": "Plume যা দেখতে পারে",
+      "ar": "ما يمكن لـ Plume الاطلاع عليه"
+    },
     "What hi-wings remembers": {
       "fr": "Ce que hi-wings retient",
       "es": "Lo que hi-wings recuerda",
@@ -6435,6 +6510,21 @@
       "tr": "Ajanların ve onayları, Wi-Fi üzerinden Android telefonunda.",
       "ko": "Wi-Fi로 연결한 Android 휴대폰에서 에이전트와 승인을 관리해요.",
       "ja": "エージェントとその承認を、Wi-Fi 経由で Android スマートフォンに。"
+    },
+    "Your home folder is too much. Pick a project folder inside it.": {
+      "fr": "Ton dossier personnel, c'est trop. Choisis un dossier de projet dedans.",
+      "es": "Tu carpeta personal es demasiado. Elige una carpeta de proyecto dentro.",
+      "pt-BR": "Sua pasta pessoal é demais. Escolha uma pasta de projeto dentro dela.",
+      "de": "Dein Benutzerordner ist zu viel. Wähle einen Projektordner darin.",
+      "tr": "Kullanıcı klasörün fazla. İçinden bir proje klasörü seç.",
+      "id": "Folder rumahmu terlalu banyak. Pilih folder proyek di dalamnya.",
+      "ru": "Ваша домашняя папка — это слишком. Выберите папку проекта внутри.",
+      "zh-Hans": "你的用户文件夹太大了。请选里面的一个项目文件夹。",
+      "ja": "ホームフォルダーは広すぎます。その中のプロジェクトフォルダーを選んでください。",
+      "ko": "홈 폴더는 너무 넓습니다. 그 안의 프로젝트 폴더를 고르세요.",
+      "hi": "आपका होम फ़ोल्डर बहुत बड़ा है। उसके अंदर कोई प्रोजेक्ट फ़ोल्डर चुनें।",
+      "bn": "আপনার হোম ফোল্ডার অনেক বড়। ভেতরের একটি প্রকল্প ফোল্ডার বাছুন।",
+      "ar": "مجلدك الشخصي كثير جدًا. اختر مجلد مشروع بداخله."
     },
     "Your instructions": {
       "fr": "Tes consignes",

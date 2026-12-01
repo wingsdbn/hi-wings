@@ -1,0 +1,299 @@
+// What Plume is allowed to look at on this computer.
+//
+// hi-wings already runs Claude Code for a chat turn (cli_relay.rs), on a short
+// leash: two tools and an empty folder of its own. This file decides whether a
+// folder the user picked may be added to that leash, and nothing else — it
+// grants no tool, opens no file, and runs nothing.
+//
+// The rule it exists for: a folder is refused unless the user can lose nothing
+// by it being read. A whole drive, the profile itself, or a folder holding
+// credentials is never a project, and an assistant that reads one can leak
+// everything in a single sentence.
+//
+// Reading is not writing, and this file is only about reading. Nothing here
+// grants Edit, Write or Bash; those are a later, separate decision, with an
+// approval in front of them.
+
+use std::path::{Component, Path, PathBuf};
+
+/// Folder names that never belong to a project, wherever they appear in the
+/// path: credentials, keys, browser profiles and this app's own secrets.
+const NEVER_ANYWHERE: &[&str] = &[
+    ".ssh",
+    ".aws",
+    ".gnupg",
+    ".docker",
+    ".kube",
+    ".fcc",
+    ".claude",
+    ".config",
+    "appdata",
+    "widemaze-secrets",
+    "credentials",
+    "secrets",
+];
+
+/// The system's own folders — refused only **at the top of a drive**, the
+/// only place the name means anything.
+///
+/// Matching these anywhere would be wrong, and the tests caught it: this
+/// project's own source lives in `hi-wings\windows\`, so a blanket rule on
+/// "windows" would have made it impossible to let Plume look at hi-wings
+/// itself. `C:\Windows` belongs to the system; `…\hi-wings\windows` is a
+/// project.
+const NEVER_AT_ROOT: &[&str] =
+    &["windows", "program files", "program files (x86)", "programdata", "system volume information"];
+
+/// Why a folder was refused, in the language the user reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// Not a folder, or not there any more.
+    Missing,
+    /// A whole drive, or the root of the filesystem.
+    WholeDrive,
+    /// The home folder itself, rather than something inside it.
+    WholeHome,
+    /// It holds, or sits inside, something that is nobody's project.
+    Private,
+}
+
+impl Refusal {
+    /// The sentence shown in Settings. English here, translated by `t()` in
+    /// the page — the way every other message in hi-wings is written.
+    pub fn message(self) -> &'static str {
+        // `n_` marks the sentence for translation without translating it here
+        // — the same way shortcuts.rs names its actions. Without it the
+        // i18n test cannot see these strings at all, and the hand-written
+        // table would look like it carried something nobody uses.
+        use crate::i18n::n_;
+        match self {
+            Refusal::Missing => n_("There is no folder there."),
+            Refusal::WholeDrive => n_("A whole drive is too much. Pick a project folder inside it."),
+            Refusal::WholeHome => n_("Your home folder is too much. Pick a project folder inside it."),
+            Refusal::Private => n_("That folder holds private things. Pick a project folder."),
+        }
+    }
+}
+
+/// The folder as hi-wings will use it, or why it was refused.
+///
+/// `canonicalize` is what makes the checks mean anything: a path with `..` in
+/// it, or a link pointing somewhere else entirely, is resolved to where it
+/// really goes before any rule is applied.
+pub fn check(raw: &str) -> Result<PathBuf, Refusal> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Err(Refusal::Missing);
+    }
+    let path = std::fs::canonicalize(raw).map_err(|_| Refusal::Missing)?;
+    if !path.is_dir() {
+        return Err(Refusal::Missing);
+    }
+    if is_whole_drive(&path) {
+        return Err(Refusal::WholeDrive);
+    }
+    if same_folder(&path, &crate::platform::home_dir()) {
+        return Err(Refusal::WholeHome);
+    }
+    if is_private(&path) {
+        return Err(Refusal::Private);
+    }
+    Ok(path)
+}
+
+/// The folder hi-wings may look at this turn, when the user picked one that
+/// still holds up. A folder that was moved, renamed or unplugged since is
+/// simply not used: the turn goes on without it rather than failing.
+pub fn allowed() -> Option<PathBuf> {
+    let raw = crate::settings::load().agent_dir?;
+    match check(&raw) {
+        Ok(path) => Some(path),
+        Err(why) => {
+            crate::log::line(format!("agent: {raw} is not used — {}", why.message()));
+            None
+        }
+    }
+}
+
+/// What a run may do inside that folder. Reading only, for now: finding
+/// files, searching their contents, and opening one. Nothing that writes,
+/// nothing that runs a command — those need an approval in front of them, and
+/// that is not built yet.
+pub const LOOK: &[&str] = &["Read", "Glob", "Grep"];
+
+/// A path with nothing above it but the drive: `C:\`, `D:\`, `/`.
+fn is_whole_drive(path: &Path) -> bool {
+    path.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+}
+
+/// The same place, whatever the spelling. Windows paths differ in case and in
+/// their `\\?\` prefix after `canonicalize`.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// It is, or sits under, a folder nobody keeps a project in.
+fn is_private(path: &Path) -> bool {
+    let named: Vec<String> = path
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(name) => Some(name.to_string_lossy().to_lowercase()),
+            _ => None,
+        })
+        .collect();
+    if named.iter().any(|n| NEVER_ANYWHERE.contains(&n.as_str())) {
+        return true;
+    }
+    // The system's own folders, and only where they sit: first on the drive.
+    named.first().is_some_and(|first| NEVER_AT_ROOT.contains(&first.as_str()))
+}
+
+/// What Settings shows under the folder field: empty when it is fine, the
+/// reason when it is not. The page asks on every keystroke, so a folder that
+/// cannot be used says why before it is ever saved.
+#[tauri::command]
+pub fn agent_dir_check(path: String) -> String {
+    if path.trim().is_empty() {
+        return String::new();
+    }
+    match check(&path) {
+        Ok(_) => String::new(),
+        Err(why) => crate::i18n::t(why.message()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Deliberately **not** `std::env::temp_dir()`: on Windows that sits in
+    /// `AppData`, which this file refuses on purpose — the rule caught its own
+    /// test folder the first time it ran. A test folder has to live where a
+    /// project would, so it goes beside the crate.
+    fn temp(name: &str) -> PathBuf {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("scope-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_project_folder_is_allowed() {
+        let dir = temp("project");
+        let checked = check(dir.to_str().unwrap()).expect("a plain folder is fine");
+        assert!(checked.is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_whole_drive_is_never_allowed() {
+        assert!(is_whole_drive(Path::new(if cfg!(windows) { r"C:\" } else { "/" })));
+        assert!(!is_whole_drive(Path::new(if cfg!(windows) { r"C:\repos" } else { "/repos" })));
+        // Whatever the drive resolves to, `check` must not return it.
+        for raw in [r"C:\", r"D:\", "/"] {
+            assert!(check(raw).is_err(), "{raw} must never be allowed");
+        }
+    }
+
+    #[test]
+    fn the_home_folder_itself_is_refused_but_a_project_inside_it_is_not() {
+        let home = crate::platform::home_dir();
+        if home.is_dir() {
+            assert_eq!(check(home.to_str().unwrap()), Err(Refusal::WholeHome));
+        }
+        let dir = temp("inside");
+        assert!(check(dir.to_str().unwrap()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Found by running the tests: Windows puts the temporary folder inside
+    /// `AppData`, so every scratch folder there is refused — which is right.
+    /// No project lives in `AppData`; browser profiles and token stores do.
+    #[test]
+    fn the_windows_temporary_folder_is_refused_because_it_is_inside_appdata() {
+        let scratch = std::env::temp_dir();
+        if scratch.components().any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case("AppData")) {
+            assert_eq!(check(scratch.to_str().unwrap()), Err(Refusal::Private));
+        }
+    }
+
+    #[test]
+    fn a_folder_holding_credentials_is_refused_wherever_it_sits() {
+        for raw in [
+            r"C:\Users\Someone\.ssh",
+            r"C:\Users\Someone\AppData\Local\hi-wings",
+            r"C:\widemaze-secrets",
+            r"C:\Users\Someone\.claude\projects",
+            r"D:\backup\secrets\2026",
+            "/home/someone/.aws/cli",
+        ] {
+            assert!(is_private(Path::new(raw)), "{raw} must be refused");
+        }
+        for raw in [r"D:\repos\mon-projet", r"C:\src\hi-wings", "/home/someone/code/app"] {
+            assert!(!is_private(Path::new(raw)), "{raw} is a project and must pass");
+        }
+        // The system's folders are refused at the top of a drive...
+        for raw in [r"C:\Windows\System32", r"C:\Program Files\app", r"D:\ProgramData"] {
+            assert!(is_private(Path::new(raw)), "{raw} belongs to the system and must be refused");
+        }
+        // ...and only there. This project's own source sits in a folder named
+        // `windows`, and the user must be able to point Plume at it.
+        for raw in [
+            r"C:\Users\Administrator\hi-wings\windows",
+            r"C:\Users\Administrator\hi-wings\windows\src-tauri",
+            r"D:\repos\app\program files",
+        ] {
+            assert!(!is_private(Path::new(raw)), "{raw} is a project and must pass");
+        }
+    }
+
+    /// A path that climbs out with `..`, or a link pointing elsewhere, is
+    /// resolved before the rules are applied — otherwise every rule above
+    /// could be walked around.
+    #[test]
+    fn a_path_that_climbs_out_is_judged_on_where_it_really_goes() {
+        let dir = temp("climb");
+        let sneaky = dir.join("..").join(dir.file_name().unwrap());
+        assert_eq!(
+            check(sneaky.to_str().unwrap()).unwrap(),
+            check(dir.to_str().unwrap()).unwrap(),
+            "the same folder, however it is spelled"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nothing_at_all_is_refused_rather_than_guessed() {
+        assert_eq!(check(""), Err(Refusal::Missing));
+        assert_eq!(check("   "), Err(Refusal::Missing));
+        assert_eq!(check(r"C:\this\does\not\exist\anywhere"), Err(Refusal::Missing));
+        let dir = temp("afile");
+        let file = dir.join("note.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(check(file.to_str().unwrap()), Err(Refusal::Missing), "a file is not a folder");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Looking is reading. Nothing in this mode writes a file or runs a
+    /// command — that is a later decision, with an approval in front of it.
+    #[test]
+    fn looking_never_writes_and_never_runs() {
+        assert_eq!(LOOK, ["Read", "Glob", "Grep"]);
+        for forbidden in ["Write", "Edit", "Bash", "Task", "NotebookEdit"] {
+            assert!(!LOOK.contains(&forbidden), "{forbidden} is not looking");
+        }
+    }
+
+    #[test]
+    fn every_refusal_says_something_the_user_can_act_on() {
+        for why in [Refusal::Missing, Refusal::WholeDrive, Refusal::WholeHome, Refusal::Private] {
+            let said = why.message();
+            assert!(!said.is_empty());
+            assert!(said.ends_with('.'), "{said:?}");
+        }
+    }
+}

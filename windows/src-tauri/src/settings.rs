@@ -83,6 +83,11 @@ pub struct Settings {
     /// Where the user dragged the dashboard panel, if they ever did. None
     /// means the top right of whichever screen the pointer is on.
     pub dashboard_spot: Option<DesktopSpot>,
+    /// A folder the user let Plume look at: read, search and find files in
+    /// it, nothing else. None — the default — leaves it with only the inbox,
+    /// as before. Checked again on every turn (agent_scope.rs), because a
+    /// folder can move, be renamed, or be on a drive that is gone.
+    pub agent_dir: Option<String>,
     /// The phone link (phone_link/) is on: a TLS server for the Android app on
     /// the local network. Off until the user turns it on in Settings → Phone;
     /// owned by the Rust side, so what a webview sends back is ignored.
@@ -187,6 +192,7 @@ impl Default for Settings {
             language: String::new(),
             desktop_plume: DesktopPlumePref::default(),
             dashboard_spot: None,
+            agent_dir: None,
             phone_link: false,
             phone_chat: false,
             phone_chat_models: Vec::new(),
@@ -492,6 +498,7 @@ mod tests {
   "language": "pt-BR",
   "desktopPlume": { "onDesktop": true, "spot": { "x": 1500.5, "y": -300.0, "space": "screen" } },
   "dashboardSpot": { "x": 40.0, "y": 900.0, "space": "screen" },
+  "agentDir": "D:/repos/mon-projet",
   "phoneLink": true,
   "phoneChat": true,
   "phoneChatModels": ["openai/gpt-x"],
@@ -1017,6 +1024,7 @@ mod tests {
                 "language",
                 "desktopPlume",
                 "dashboardSpot",
+                "agentDir",
                 "phoneLink",
                 "phoneChat",
                 "phoneChatModels",
