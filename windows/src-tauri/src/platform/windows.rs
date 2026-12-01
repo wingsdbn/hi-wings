@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::os::windows::io::RawHandle;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -159,8 +159,13 @@ pub fn find_on_path(stem: &str) -> Option<PathBuf> {
 
 /// Where a CLI such as `codex` or `claude` may be, best first: %PATH% (the
 /// .exe or npm's .cmd), then npm's global folder, the Volta / Bun / pnpm ones
-/// and the native installers' %USERPROFILE%\.local\bin. Rust quotes arguments
-/// safely for a `.cmd` (see find_on_path).
+/// and the native installers' %USERPROFILE%\.local\bin, with any real program
+/// ahead of a `.cmd` wrapper.
+///
+/// Rust does **not** quote every argument safely for a `.cmd`: it refuses
+/// outright to pass one holding a newline or a quote (its mitigation for
+/// CVE-2024-24576). That is why a real program comes first — the line that
+/// used to stand here claimed the opposite, and believing it cost a day.
 pub fn cli_candidates(name: &str) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = find_on_path(name).into_iter().collect();
     let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
@@ -176,7 +181,25 @@ pub fn cli_candidates(name: &str) -> Vec<PathBuf> {
         out.push(home.join(".local").join("bin").join(format!("{name}.exe")));
     }
     out.retain(|p| p.is_file());
+    // A real executable before a .cmd or .bat wrapper, when both are there.
+    //
+    // Rust refuses to pass an argument holding a newline or a quote to a batch
+    // file (its mitigation for CVE-2024-24576), and it says so as "batch file
+    // arguments are invalid". A system prompt has both — hi-wings's own has
+    // had newlines since the user's instructions were added, and quotes since
+    // the memory's. npm installs `claude.cmd` on PATH, which was found first,
+    // so Claude Code could not be started at all while the native
+    // `claude.exe` sat unused beside it.
+    out.sort_by_key(|p| u8::from(is_shim(p)));
     out
+}
+
+/// A batch wrapper rather than a program: an argument with a newline or a
+/// quote in it can never be passed to one.
+fn is_shim(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
 }
 
 // ── Who we are ────────────────────────────────────────────────────────────────
@@ -797,3 +820,33 @@ pub fn prepare_pill_window(win: &WebviewWindow, _mode: super::DesktopMode) -> bo
 pub fn set_pill_edge(_win: &WebviewWindow, _edge: &str) {}
 
 pub fn set_pill_input(_win: &WebviewWindow, _rects: Vec<(f64, f64, f64, f64)>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rust will not pass an argument holding a newline or a quote to a batch
+    /// file, and hi-wings's system prompt holds both. npm puts `claude.cmd`
+    /// on PATH beside a native `claude.exe`, and taking the first candidate
+    /// took the wrapper — « Could not start Claude Code: batch file arguments
+    /// are invalid », with the program that would have worked right there.
+    #[test]
+    fn a_real_program_is_preferred_to_a_batch_wrapper() {
+        assert!(is_shim(Path::new(r"C:\npm\claude.cmd")));
+        assert!(is_shim(Path::new(r"C:\npm\claude.BAT")));
+        assert!(!is_shim(Path::new(r"C:\Users\x\.local\bin\claude.exe")));
+        assert!(!is_shim(Path::new("/usr/local/bin/claude")));
+
+        let mut found = vec![
+            PathBuf::from(r"C:\npm\claude.cmd"),
+            PathBuf::from(r"C:\Users\x\.local\bin\claude.exe"),
+            PathBuf::from(r"C:\pnpm\claude.cmd"),
+        ];
+        found.sort_by_key(|p| u8::from(is_shim(p)));
+        assert_eq!(found[0], PathBuf::from(r"C:\Users\x\.local\bin\claude.exe"));
+        // The wrappers stay, in the order they were found: one of them is all
+        // there is on a machine with no native build.
+        assert_eq!(found[1], PathBuf::from(r"C:\npm\claude.cmd"));
+        assert_eq!(found[2], PathBuf::from(r"C:\pnpm\claude.cmd"));
+    }
+}
