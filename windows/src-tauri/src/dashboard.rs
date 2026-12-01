@@ -16,7 +16,7 @@
 // whether anyone is watching (`dashboard_open`) before it builds anything, so
 // a closed dashboard costs nothing at all.
 //
-// Window pitfalls, all of them paid for on 1 December (see CW/HI-WINGS.md):
+// Window pitfalls, all of them paid for on 1 December (see Plume/HI-WINGS.md):
 // the label must be in capabilities/default.json or Rust can never speak to
 // the page; on Windows it must be created *visible* and parked off-screen or
 // the webview stops running; and the parked position is set twice, because
