@@ -80,6 +80,9 @@ pub struct Settings {
     /// Plume on the desktop: whether he lives there, and his spot. Owned by
     /// the Rust side (desktop.rs) — what a webview sends back is ignored.
     pub desktop_plume: DesktopPlumePref,
+    /// Where the user dragged the dashboard panel, if they ever did. None
+    /// means the top right of whichever screen the pointer is on.
+    pub dashboard_spot: Option<DesktopSpot>,
     /// The phone link (phone_link/) is on: a TLS server for the Android app on
     /// the local network. Off until the user turns it on in Settings → Phone;
     /// owned by the Rust side, so what a webview sends back is ignored.
@@ -183,6 +186,7 @@ impl Default for Settings {
             pill_colors: BTreeMap::new(),
             language: String::new(),
             desktop_plume: DesktopPlumePref::default(),
+            dashboard_spot: None,
             phone_link: false,
             phone_chat: false,
             phone_chat_models: Vec::new(),
@@ -487,6 +491,7 @@ mod tests {
   "pillColors": { "integration_claude": "#2DD4BF" },
   "language": "pt-BR",
   "desktopPlume": { "onDesktop": true, "spot": { "x": 1500.5, "y": -300.0, "space": "screen" } },
+  "dashboardSpot": { "x": 40.0, "y": 900.0, "space": "screen" },
   "phoneLink": true,
   "phoneChat": true,
   "phoneChatModels": ["openai/gpt-x"],
@@ -1011,6 +1016,7 @@ mod tests {
                 "pillColors",
                 "language",
                 "desktopPlume",
+                "dashboardSpot",
                 "phoneLink",
                 "phoneChat",
                 "phoneChatModels",

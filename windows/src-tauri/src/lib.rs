@@ -919,6 +919,7 @@ pub fn run() {
             dashboard::dashboard_open,
             dashboard::dashboard_toggle,
             dashboard::dashboard_publish,
+            dashboard::dashboard_drag,
             memory::memory_list,
             memory::memory_forget,
             memory::memory_clear,

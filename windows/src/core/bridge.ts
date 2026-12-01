@@ -229,6 +229,8 @@ export const Bridge = {
   dashboardOpen: () => call<boolean>("dashboard_open"),
   dashboardToggle: () => call<boolean>("dashboard_toggle"),
   dashboardPublish: (snapshot: unknown) => call<void>("dashboard_publish", { snapshot }),
+  /** Follow the pointer until the button comes up, then keep the spot. */
+  dashboardDrag: () => call<void>("dashboard_drag"),
 
   /** Shrink the window down to the invisible wake strip (hidden) or back to full. */
   /** Folds the window to `width`×`height` (the closed island) or grows it back to the panel. */

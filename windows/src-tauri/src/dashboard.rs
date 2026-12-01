@@ -38,6 +38,11 @@ const MARGIN: i32 = 24;
 /// Someone is watching: the island builds and publishes only while this is on.
 static OPEN: AtomicBool = AtomicBool::new(false);
 
+/// A drag is in flight: a second mousedown never starts a second follower.
+static DRAGGING: AtomicBool = AtomicBool::new(false);
+/// How often the panel catches up with the pointer, about 60 times a second.
+const DRAG_STEP: std::time::Duration = std::time::Duration::from_millis(16);
+
 fn page_url<R: Runtime>(app: &AppHandle<R>) -> WebviewUrl {
     #[cfg(dev)]
     if let Some(mut base) = app.config().build.dev_url.clone() {
@@ -112,10 +117,22 @@ pub fn set_open<R: Runtime>(app: &AppHandle<R>, showing: bool) {
     }
 }
 
-/// Top right of the screen the pointer is on, inside its edges. A spot of the
-/// user's own comes later; this one is out of the way of most windows.
+/// Where the user last dragged it, when that spot is still on a screen; the
+/// top right of the screen the pointer is on otherwise. A saved spot from a
+/// monitor that has been unplugged would put the panel out of reach, so it is
+/// checked against the screens that exist now, as desktop.rs checks Plume's.
 fn place<R: Runtime>(win: &WebviewWindow<R>) -> Result<(), String> {
     let size = win.outer_size().map_err(|e| e.to_string())?;
+    if let Some(spot) = crate::settings::load().dashboard_spot {
+        let (x, y) = (spot.x as i32, spot.y as i32);
+        let on_a_screen = win
+            .available_monitors()
+            .map(|screens| screens.iter().any(|s| holds(s, x, y)))
+            .unwrap_or(false);
+        if on_a_screen {
+            return win.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string());
+        }
+    }
     let screen = win
         .cursor_position()
         .ok()
@@ -142,6 +159,62 @@ pub fn dashboard_publish(window: WebviewWindow, app: AppHandle, snapshot: Value)
     }
     let _ = app.emit_to(LABEL, "dashboard", snapshot);
     Ok(())
+}
+
+/// The panel's top-left corner is on this screen. Only the corner: a panel
+/// hanging a little over an edge is still reachable, one on a screen that is
+/// gone is not.
+fn holds(screen: &tauri::Monitor, x: i32, y: i32) -> bool {
+    let pos = screen.position();
+    let size = screen.size();
+    x >= pos.x && y >= pos.y && x < pos.x + size.width as i32 && y < pos.y + size.height as i32
+}
+
+/// Drags the panel with the pointer until the button comes up, then keeps
+/// where it was left.
+///
+/// Rust follows the cursor rather than the page: once a drag starts, the
+/// pointer leaves the window at once and the page stops hearing about it.
+/// desktop.rs carries Plume the same way, with the same two primitives.
+#[tauri::command]
+pub fn dashboard_drag(app: AppHandle) {
+    let Some(win) = app.get_webview_window(LABEL) else { return };
+    if DRAGGING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(move || {
+        let _held = Dragging;
+        let Some((cx, cy)) = crate::platform::cursor_physical() else { return };
+        let Ok(origin) = win.outer_position() else { return };
+        // Where the pointer sits inside the panel: the panel keeps that spot
+        // under it, instead of jumping its corner to the cursor.
+        let (dx, dy) = (cx - origin.x as f64, cy - origin.y as f64);
+        while crate::platform::left_button_down() {
+            if let Some((x, y)) = crate::platform::cursor_physical() {
+                let _ = win.set_position(PhysicalPosition::new((x - dx) as i32, (y - dy) as i32));
+            }
+            std::thread::sleep(DRAG_STEP);
+        }
+        let Ok(end) = win.outer_position() else { return };
+        let mut settings = crate::settings::load();
+        settings.dashboard_spot = Some(crate::settings::DesktopSpot {
+            x: end.x as f64,
+            y: end.y as f64,
+            space: "screen".into(),
+        });
+        let _ = crate::settings::save(&settings);
+        crate::log::line(format!("dashboard: left at {}, {}", end.x, end.y));
+    });
+}
+
+/// Holds `DRAGGING` for as long as the drag lasts, and gives it back however
+/// the thread ends.
+struct Dragging;
+
+impl Drop for Dragging {
+    fn drop(&mut self) {
+        DRAGGING.store(false, Ordering::SeqCst);
+    }
 }
 
 #[cfg(test)]

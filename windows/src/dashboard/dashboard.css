@@ -34,6 +34,12 @@ body {
   box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
   color: #f2f2f7;
   overflow-y: auto;
+  /* The body carries the panel; the rows do not. */
+  cursor: grab;
+}
+
+.card:active {
+  cursor: grabbing;
 }
 
 h2 {

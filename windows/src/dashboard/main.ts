@@ -6,7 +6,7 @@
 // renders what arrives, and says so plainly while nothing has.
 
 import "./dashboard.css";
-import { onEvent } from "../core/bridge";
+import { Bridge, onEvent } from "../core/bridge";
 import { t } from "../i18n/i18n";
 import { h, clear } from "../views/dom";
 
@@ -90,6 +90,16 @@ function draw(view: Snapshot) {
 
   root.append(card);
 }
+
+// Dragged by its body: Rust then follows the pointer, because the pointer
+// leaves this window the moment the drag starts and the page stops hearing
+// about it. A click on a row is left alone — only empty space carries.
+root.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  if ((e.target as Element | null)?.closest(".row")) return;
+  e.preventDefault();
+  void Bridge.dashboardDrag();
+});
 
 void onEvent<Snapshot>("dashboard", draw);
 
