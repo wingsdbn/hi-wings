@@ -379,6 +379,27 @@ lequel StudyHub tourne déjà porte `sqlite3` dans sa bibliothèque standard, et
 toute la lecture tient en un court script passé en argument — caché, sans
 fenêtre de console (`src-tauri/src/etudes.rs`).
 
+**Emploi du temps (L2).** Le calendrier de l'île a une deuxième source, à côté
+de Cal.com et jamais à sa place : l'emploi du temps de l'université. Le
+registre garde tout un semestre dans une seule chaîne
+(`[1-4周,6-17周] 星期一 第3-5节 南院-博学东楼-404;…`) — quelles semaines, quel
+jour, quelles séances, quelle salle, plusieurs créneaux séparés par `;`. Le
+script de lecture rend cette chaîne telle quelle, avec la table des semaines
+(`jw_weeks`) et les examens du semestre entier ; l'île les analyse et les date
+(`src/core/timetable.ts`), port fidèle de `parse_schedule` de StudyHub,
+y compris de ce qu'il refuse : `单周`/`双周` ne sont pas compris, un segment
+qui ne correspond pas est ignoré en silence, et une séance hors de 1–13 est
+laissée de côté au lieu de planter. Les examens sont datés une seule fois, par
+le script, qui est le seul endroit à lire `2026年12月05日 19:00-21:00`.
+
+Les TP réservés (salle, place) ne sont nulle part dans le registre. S'il
+existe, `StudyHub/data/labs.json`
+(`[{date, start, end, room, seat, course, title}]`) est lu lui aussi ; son
+absence est le cas normal et ne dit rien.
+
+Le panneau « Aujourd'hui » montre ce qui reste de la journée, cours compris :
+l'heure, le cours et la salle.
+
 **Repos.** La pastille regarde toutes les 15 minutes, mais ne lance
 l'interpréteur que si la date de modification de la base ou de son journal
 d'écriture a bougé. Une synchronisation toutes les 2 heures contre un regard

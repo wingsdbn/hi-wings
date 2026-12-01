@@ -11,11 +11,13 @@
 // startup, for the case where it was already open.
 
 import { Bridge, onEvent } from "../core/bridge";
-import { readBookings } from "../core/calendar";
+import { dayKey, readBookings } from "../core/calendar";
 import { MAIL_ID } from "../core/mail";
 import { State } from "../core/state";
+import { timetable } from "../core/timetable";
 
 const CALENDAR_ID = "integration_calcom";
+const ETUDES_ID = "integration_etudes";
 /** Senders shown under the unread count. */
 const SENDERS = 3;
 
@@ -33,19 +35,33 @@ let last = "";
 let beat: ReturnType<typeof setInterval> | null = null;
 const BEAT_MS = 5000;
 
-/** Today's bookings, in the user's own time zone, earliest first. */
+/**
+ * Today, from both calendars: Cal.com's bookings and the university timetable
+ * the Études pill reads. Earliest first, so the next class is the first of its
+ * lines, with its time and its room.
+ *
+ * A class already over is left out — unlike a booking, which the panel has
+ * always listed for the whole day: what is wanted here is what is still
+ * ahead, and a lesson that ended at 11:30 is not.
+ */
 function today(): { at: string; title: string }[] {
   const bookings = readBookings((State.integrations[CALENDAR_ID]?.data as { bookings?: unknown })?.bookings);
-  if (!bookings) return [];
   const now = new Date();
-  const sameDay = (d: Date) =>
-    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-  return bookings
-    .filter((b) => sameDay(b.start))
+  const mine = dayKey(now);
+  const lines = (bookings ?? [])
+    .filter((b) => dayKey(b.start) === mine)
+    .map((b) => ({ start: b.start, title: b.title }));
+  const etudes = State.integrations[ETUDES_ID]?.data as { timetable?: unknown } | undefined;
+  for (const session of timetable(etudes?.timetable)) {
+    if (dayKey(session.start) !== mine || session.end < now) continue;
+    const name = session.title || session.course;
+    lines.push({ start: session.start, title: session.place ? `${name} · ${session.place}` : name });
+  }
+  return lines
     .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .map((b) => ({
-      at: b.start.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
-      title: b.title,
+    .map(({ start, title }) => ({
+      at: start.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+      title,
     }));
 }
 

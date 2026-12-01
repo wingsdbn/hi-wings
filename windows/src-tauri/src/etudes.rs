@@ -38,7 +38,7 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 /// its own output encoding: without that, Chinese course names would fail to
 /// print on a Windows console code page.
 const READER: &str = r#"
-import json, re, sqlite3, sys, datetime as dt
+import json, os, re, sqlite3, sys, datetime as dt
 sys.stdout.reconfigure(encoding='utf-8')
 
 con = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True, timeout=8)
@@ -68,7 +68,7 @@ deadlines.sort(key=lambda d: d['due'])
 # NULL, so a NULL test would match every course.
 EXAM = re.compile(r'(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D+\s*(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})')
 teachers = {r['name']: r['teacher'] for r in con.execute('SELECT name, teacher FROM courses')}
-exams = []
+dated = []
 for r in con.execute("SELECT name, exam_date, exam_place FROM jw_courses WHERE exam_date != ''"):
     m = EXAM.search(r['exam_date'] or '')
     if not m:
@@ -78,11 +78,12 @@ for r in con.execute("SELECT name, exam_date, exam_place FROM jw_courses WHERE e
         when = dt.datetime.strptime('%s-%s-%s %s' % (y, mo.zfill(2), d.zfill(2), start), '%Y-%m-%d %H:%M')
     except ValueError:
         continue
-    if not (now <= when <= now + dt.timedelta(days=14)):
-        continue
-    exams.append({'course': r['name'], 'when': when.strftime('%Y-%m-%d %H:%M'), 'end': end,
-                  'place': r['exam_place'] or '', 'teacher': teachers.get(r['name'], '')})
-exams.sort(key=lambda e: e['when'])
+    dated.append((when, {'course': r['name'], 'when': when.strftime('%Y-%m-%d %H:%M'), 'end': end,
+                         'place': r['exam_place'] or '', 'teacher': teachers.get(r['name'], '')}))
+dated.sort(key=lambda e: e[0])
+# The pill counts only what is close. The calendar shows the whole term, so it
+# gets the same list unfiltered rather than a second parse of the same text.
+exams = [e[1] for e in dated if now <= e[0] <= now + dt.timedelta(days=14)]
 
 news = [{'ts': r['ts'], 'kind': r['kind'], 'course': r['course'], 'detail': (r['detail'] or '')[:160]}
         for r in con.execute('SELECT ts, kind, course, detail FROM events ORDER BY id DESC LIMIT 5')]
@@ -92,8 +93,33 @@ news = [{'ts': r['ts'], 'kind': r['kind'], 'course': r['course'], 'detail': (r['
 meta = {r['k']: r['v'] for r in con.execute('SELECT k, v FROM meta')}
 stale = sorted(k[3:] for k, v in meta.items() if k.startswith('ok_') and v != '1')
 
+# The timetable, as raw material. A course carries its whole term in one
+# string — '[1-4周,6-17周] 星期一 第3-5节 南院-博学东楼-404' — and the weeks
+# table says which Monday each week number starts on. Reading those two tables
+# is all that needs SQL; turning them into dated lessons happens in the island
+# (src/core/timetable.ts), where it is tested. An unscheduled course is '',
+# never NULL, so a NULL test would match every course.
+weeks = [{'n': r['n'], 'start': r['start'], 'end': r['end']}
+         for r in con.execute('SELECT n, start, end FROM jw_weeks ORDER BY n')]
+courses = [{'name': r['name'], 'schedule': r['schedule']}
+           for r in con.execute("SELECT name, schedule FROM jw_courses WHERE schedule != ''")]
+
+# Lab bookings (room and seat) are nowhere in the registry, so they are
+# nowhere in the database. Claude Code writes them beside it when it has them.
+# The file not being there is the normal case, and says nothing.
+labs = []
+try:
+    with open(os.path.join(os.path.dirname(sys.argv[1]), 'labs.json'), encoding='utf-8') as f:
+        labs = json.load(f)
+except Exception:
+    labs = []
+if not isinstance(labs, list):
+    labs = []
+
 print(json.dumps({'deadlines': deadlines, 'exams': exams, 'news': news,
-                  'stale': stale, 'lastSync': meta.get('last_sync', '')}, ensure_ascii=False))
+                  'stale': stale, 'lastSync': meta.get('last_sync', ''),
+                  'timetable': {'weeks': weeks, 'courses': courses, 'labs': labs,
+                                'exams': [e[1] for e in dated]}}, ensure_ascii=False))
 "#;
 
 /// Where StudyHub keeps itself. Absent on every machine but the user's, which
@@ -249,6 +275,29 @@ mod tests {
         for task in data["deadlines"].as_array().unwrap() {
             assert!(task["due"].as_str().is_some_and(|d| d.len() == 16), "{task:?}");
         }
+
+        // The timetable's raw material. The island parses the schedule strings
+        // and dates them; all that is asked of the reader is the two tables,
+        // the exams unfiltered, and a lab list even when the file is absent.
+        let timetable = &data["timetable"];
+        for key in ["weeks", "courses", "exams", "labs"] {
+            assert!(timetable.get(key).and_then(Value::as_array).is_some(), "timetable.{key} must be a list");
+        }
+        let weeks = timetable["weeks"].as_array().unwrap();
+        assert!(!weeks.is_empty(), "the term has weeks");
+        for week in weeks {
+            assert!(week["n"].as_i64().is_some(), "the week number column is n, not week: {week:?}");
+            assert!(week["start"].as_str().is_some_and(|d| d.len() == 10), "{week:?}");
+        }
+        for course in timetable["courses"].as_array().unwrap() {
+            let schedule = course["schedule"].as_str().unwrap_or_default();
+            assert!(!schedule.is_empty(), "an unscheduled course is not in the timetable: {course:?}");
+        }
+        // Every exam of the term, not only the fortnight the pill counts.
+        assert!(
+            timetable["exams"].as_array().unwrap().len() >= data["exams"].as_array().unwrap().len(),
+            "the calendar sees at least what the pill counts"
+        );
     }
 
     #[test]
