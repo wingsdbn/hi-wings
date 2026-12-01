@@ -39,6 +39,13 @@ pub struct Request<'a> {
     pub tools: &'a [&'a str],
     /// A folder the run may read from, besides its own.
     pub read_dir: Option<&'a Path>,
+    /// Where the run starts. None puts it in hi-wings's own empty relay
+    /// folder, which is right for a question about nothing in particular —
+    /// but a run given a folder to look at has to *stand* in it, or
+    /// "the current directory" is that empty folder and it answers that there
+    /// are no files. Found the hard way: the folder was granted, the tools
+    /// were granted, and Plume still said it saw nothing.
+    pub work_dir: Option<&'a Path>,
     pub timeout: Duration,
 }
 
@@ -59,7 +66,10 @@ pub fn models() -> Vec<ModelInfo> {
 /// Runs `claude -p` once and returns the text of its answer, or why there is none.
 pub async fn ask(request: &Request<'_>) -> Result<String, String> {
     let exe = exe().ok_or_else(|| t("Claude Code is not installed."))?;
-    let workdir = settings::local_dir().join("relay");
+    let workdir = match request.work_dir {
+        Some(dir) => dir.to_path_buf(),
+        None => settings::local_dir().join("relay"),
+    };
     std::fs::create_dir_all(&workdir).map_err(|e| e.to_string())?;
 
     let mut cmd = tokio::process::Command::new(&exe);
@@ -187,6 +197,7 @@ mod tests {
             prompt: "hi",
             tools: &[],
             read_dir: None,
+            work_dir: None,
             timeout: Duration::from_secs(1),
         };
         let a = strings(&args(&request));

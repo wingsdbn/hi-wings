@@ -98,7 +98,21 @@ pub fn check(raw: &str) -> Result<PathBuf, Refusal> {
     if is_private(&path) {
         return Err(Refusal::Private);
     }
-    Ok(path)
+    Ok(plain(path))
+}
+
+/// Windows' `canonicalize` hands back a verbatim path (`\?\C:\...`). It is
+/// correct and almost nothing reads it well: it shows up in the log, it goes
+/// to Claude Code as a folder to work in, and it is the first thing the user
+/// sees. The plain form is the same place.
+fn plain(path: PathBuf) -> PathBuf {
+    let shown = path.to_string_lossy();
+    match shown.strip_prefix(r"\\?\") {
+        // `\\?\UNC\server\share` is a network path whose plain form is
+        // `\\server\share`, not what is left after the prefix: leave it.
+        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
+        _ => path,
+    }
 }
 
 /// The folder hi-wings may look at this turn, when the user picked one that

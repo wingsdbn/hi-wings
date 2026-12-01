@@ -523,6 +523,9 @@ pub async fn send(
             prompt: &prompt,
             tools,
             read_dir,
+            // Stand in the folder the user gave, so "here" means their
+            // project rather than an empty folder of ours.
+            work_dir: looking.as_deref(),
             timeout: CHAT_TIMEOUT,
         })
         .await?

@@ -675,7 +675,7 @@ function personaSection(): HTMLElement {
 function agentFolderSection(): HTMLElement {
   const input = h("input", {
     type: "text",
-    placeholder: "D:\repos\mon-projet",
+    placeholder: "D:\\repos\\mon-projet",
     spellcheck: "false",
     style: "flex:1 1 auto;min-width:0",
   }) as HTMLInputElement;
