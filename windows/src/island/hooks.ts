@@ -7,6 +7,8 @@
 
 import { Bridge, onEvent } from "../core/bridge";
 import { buildFileDiff, fileName, makeDiffStep, toOneLine } from "../core/diff";
+// The same verbs the chat's tool rows use, so a step reads the same in both.
+import { TOOL_LABELS } from "../core/tools";
 import { Sound } from "../core/sound";
 import { State, type ApprovalInfo, type AskedQuestion } from "../core/state";
 import { pillDefinition } from "../core/pills";
@@ -14,7 +16,7 @@ import { agentColor, agentName, takesCard, validateAgent } from "./agents";
 import type { Island } from "./island";
 import { parseClaudePlan, restorePlanUsage } from "../core/plan";
 import { setClaudePlanUsage, storedClaudePlanUsage } from "../views/usage";
-import { N_, t } from "../i18n/i18n";
+import { t } from "../i18n/i18n";
 import { Launch } from "../core/launch";
 
 const CLAUDE_ID = "integration_claude";
@@ -198,35 +200,6 @@ function lastPathComponent(p: string): string {
   const idx = Math.max(cleaned.lastIndexOf("\\"), cleaned.lastIndexOf("/"));
   return idx >= 0 ? cleaned.slice(idx + 1) : cleaned;
 }
-
-/**
- * localizedStep() — same labels as the macOS app, in English and shown in the
- * interface language (src/i18n) when the step is recorded.
- */
-const TOOL_LABELS: Record<string, string> = {
-  Bash: N_("Runs"),
-  Read: N_("Reads"),
-  Write: N_("Writes"),
-  Edit: N_("Edits"),
-  Glob: N_("Searches"),
-  Grep: N_("Searches"),
-  WebSearch: N_("Searches the web"),
-  WebFetch: N_("Fetches"),
-  TodoWrite: N_("Tasks"),
-  Task: N_("Agent"),
-  LS: N_("Lists"),
-  MultiEdit: N_("Edits"),
-  NotebookEdit: N_("Notebook"),
-  PowerShell: N_("Runs"),
-  // Antigravity's tools (#298).
-  run_command: N_("Runs"),
-  view_file: N_("Reads"),
-  write_to_file: N_("Writes"),
-  replace_file_content: N_("Edits"),
-  read_url_content: N_("Fetches"),
-  search_web: N_("Searches the web"),
-  ask_question: N_("Needs input"),
-};
 
 function stepLabel(tool: string, input: Record<string, unknown>): string {
   const labelTool = tool === "ask_question" || tool.endsWith(":ask_question") ? "ask_question" : tool;

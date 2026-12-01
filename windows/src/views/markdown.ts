@@ -10,6 +10,7 @@
 import { Bridge } from "../core/bridge";
 import { h, svg } from "./dom";
 import { ICONS } from "./icons";
+import { isDiffLang, tokenize, tokenLang, type Lang } from "../core/highlight";
 import { N_, t } from "../i18n/i18n";
 
 const STRINGS = {
@@ -197,7 +198,7 @@ function inline(text: string, into: HTMLElement) {
 
 // ── Blocks ────────────────────────────────────────────────────────────────────
 
-async function writeClipboard(text: string) {
+export async function writeClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -211,25 +212,106 @@ async function writeClipboard(text: string) {
   }
 }
 
-/** Puts the code on the clipboard; the check mark shows for a moment. */
-function copyButton(text: string): HTMLElement {
-  const btn = h("button", { class: "md-copy", title: t(STRINGS.copy), "aria-label": t(STRINGS.copy) }, svg(ICONS.copy, 11));
+/**
+ * Puts what `text()` returns on the clipboard; the check mark shows for a
+ * moment. Null (nothing to copy yet) does nothing. The chat's "copy the last
+ * answer" is the same control with another class.
+ */
+export function copyControl(cls: string, label: string, text: () => string | null): HTMLElement {
+  const btn = h("button", { class: cls, title: label, "aria-label": label }, svg(ICONS.copy, 11));
   btn.addEventListener("click", async (e) => {
     e.stopPropagation();
-    await writeClipboard(text);
+    const value = text();
+    if (value == null) return;
+    await writeClipboard(value);
     btn.replaceChildren(svg(ICONS.check, 11, { stroke: 2.2 }));
     btn.classList.add("done");
     btn.title = t(STRINGS.copied);
     window.setTimeout(() => {
       btn.replaceChildren(svg(ICONS.copy, 11));
       btn.classList.remove("done");
-      btn.title = t(STRINGS.copy);
+      btn.title = label;
     }, 1500);
   });
   return btn;
 }
 
-function render(block: Block): HTMLElement {
+const copyButton = (text: string) => copyControl("md-copy", t(STRINGS.copy), () => text);
+
+// ── Code blocks ────────────────────────────────────────────────────────────────
+
+/**
+ * Above this, no colours: a 20 000-character block is a dump, and tokenizing it
+ * buys nothing a reader can see.
+ * ponytail: one flat limit, measure before making it cleverer.
+ */
+const PAINT_LIMIT = 20_000;
+
+const TOKEN_CLASS: Record<string, string> = {
+  comment: "tok-c", string: "tok-s", number: "tok-n", keyword: "tok-k",
+};
+
+/** Colours a finished block in place: one pass, then the nodes are left alone. */
+function paint(pre: HTMLElement, lang: Lang, code: string) {
+  const nodes = tokenize(lang, code).map((tk) =>
+    tk.kind === "plain" ? document.createTextNode(tk.text) : h("span", { class: TOKEN_CLASS[tk.kind], text: tk.text }),
+  );
+  pre.replaceChildren(...nodes);
+}
+
+/**
+ * A diff needs no tokenizer: one line, one colour. The newline stays inside
+ * each piece and the spans stay inline, so a coloured line takes exactly the
+ * height it would have as plain text.
+ */
+function paintDiff(pre: HTMLElement, code: string) {
+  const lines = code.split("\n");
+  pre.replaceChildren(
+    ...lines.map((line, i) => {
+      const text = i === lines.length - 1 ? line : `${line}\n`;
+      const cls = line.startsWith("+") ? "dl-add" : line.startsWith("-") ? "dl-del" : null;
+      return cls ? h("span", { class: cls, text }) : document.createTextNode(text);
+    }),
+  );
+}
+
+/**
+ * Colours the block when the browser is next idle, and not at all if by then
+ * the transcript has been redrawn and this block is off the page: that redraw
+ * built a new one, which schedules its own pass.
+ *
+ * An IntersectionObserver would also work, and would skip blocks nobody
+ * scrolled to — but the transcript is rebuilt whole on every new message, and
+ * an observer holds its targets, so each redraw would leave its discarded
+ * blocks behind for ever. Idle time needs no bookkeeping.
+ */
+function paintWhenIdle(pre: HTMLElement, run: () => void) {
+  const once = () => {
+    if (pre.isConnected !== false) run();
+  };
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: object) => void }).requestIdleCallback;
+  if (typeof idle === "function") idle(once, { timeout: 1000 });
+  else window.setTimeout(once, 0);
+}
+
+/**
+ * A fenced block: monospace, the fence's language when it named one, a copy
+ * button, and the code itself, which wraps inside the block rather than widen
+ * the transcript (style.css). `finished` is false while the answer streams:
+ * colours then would be recomputed on every token.
+ */
+function codeBlock(lang: string, code: string, finished: boolean): HTMLElement {
+  const pre = h("pre", { text: code });
+  const head = h("div", { class: "md-pre-head" }, lang ? h("span", { class: "md-lang", text: lang }) : null, copyButton(code));
+  const box = h("div", { class: "md-pre" }, head, pre);
+  if (!finished || code.length > PAINT_LIMIT) return box;
+  const known = tokenLang(lang);
+  if (known) paintWhenIdle(pre, () => paint(pre, known, code));
+  else if (isDiffLang(lang)) paintWhenIdle(pre, () => paintDiff(pre, code));
+  return box;
+}
+
+function render(block: Block, finished = false): HTMLElement {
   switch (block.kind) {
     case "heading": {
       const el = h("div", { class: block.level <= 2 ? "md-h md-h1" : "md-h" });
@@ -242,7 +324,7 @@ function render(block: Block): HTMLElement {
       return el;
     }
     case "code":
-      return h("div", { class: "md-pre" }, h("pre", { text: block.code }), copyButton(block.code));
+      return codeBlock(block.lang, block.code, finished);
     case "item": {
       const text = h("span", { class: "md-p" });
       inline(block.text, text);
@@ -260,10 +342,13 @@ function render(block: Block): HTMLElement {
   }
 }
 
-/** Replaces what `into` shows with the Markdown rendered. */
+/**
+ * Replaces what `into` shows with the Markdown rendered. Nothing is arriving
+ * any more, so its code blocks are finished and may be coloured.
+ */
 export function renderMarkdown(into: HTMLElement, markdown: string) {
   streamed.delete(into);
-  into.replaceChildren(...parseMarkdown(markdown).map(render));
+  into.replaceChildren(...parseMarkdown(markdown).map((block) => render(block, true)));
 }
 
 /** What a streaming answer's nodes were last built from. */

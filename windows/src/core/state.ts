@@ -9,6 +9,7 @@ import {
 import type { CodexPlanUsage, PlanUsage } from "./plan";
 import type { ProviderId } from "./providers";
 import type { FileDiff } from "./diff";
+import type { ToolCall } from "./tools";
 import type { Bindings } from "./shortcuts";
 import { DEFAULT_OUTFIT, type Outfit } from "../plume/wardrobe";
 import { pillColor } from "./pill-colors";
@@ -63,6 +64,12 @@ export interface ChatMessage {
   id: number;
   role: "user" | "assistant";
   content: string;
+  /**
+   * Tool calls the answer made, shown as one row each above its text
+   * (core/tools.ts). Nothing fills this yet: the chat asks for prose only
+   * (src-tauri/src/chat.rs), so it is the seam a provider that acts plugs into.
+   */
+  tools?: ToolCall[];
 }
 
 export type PromptContext =

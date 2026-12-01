@@ -8,7 +8,8 @@
 
 import { h, svg, clear } from "./dom";
 import { ICONS } from "./icons";
-import { renderMarkdown, streamMarkdown } from "./markdown";
+import { copyControl, renderMarkdown, streamMarkdown } from "./markdown";
+import { BODY_LINES, capLines, restLines, toolLabel, type ToolCall } from "../core/tools";
 import { arrived, resumed, scrolled, type FollowState, FOLLOWING } from "../core/follow";
 import { Bridge, onEvent, type ChatContext, type ModelInfo } from "../core/bridge";
 import {
@@ -18,7 +19,7 @@ import { Sound } from "../core/sound";
 import { chipLabel, loadSubscriptions, subscribedProviders, subscription } from "../core/subscriptions";
 import { State, type ChatMessage } from "../core/state";
 import type { ViewHost } from "./views";
-import { N_, t, tl } from "../i18n/i18n";
+import { N_, t, tl, tn } from "../i18n/i18n";
 import { HOST_OS } from "../core/pills";
 import { MailChat, splitPlan } from "../core/mail";
 import { mailPlanCard } from "./mailplan";
@@ -35,6 +36,7 @@ const STRINGS = {
   fullScreen: N_("Full screen"),
   leaveFullScreen: N_("Leave full screen"),
   jumpToLatest: N_("Jump to the latest message"),
+  copyAnswer: N_("Copy the last answer"),
 };
 
 /** The composer grows to this many lines, then scrolls inside itself. */
@@ -43,6 +45,48 @@ const COMPOSER_MAX_LINES = 8;
 const COMPOSER_LINE_H = 18;
 
 let nextId = 1;
+
+/**
+ * A tool call the answer used: one line naming the verb and its target, which
+ * opens its body on a click (core/tools.ts). The line never becomes a count —
+ * what was touched is the whole reason the row is there.
+ */
+function toolRow(call: ToolCall): HTMLElement {
+  const body = h("div", { class: "tool-body" });
+  const row = h(
+    "button",
+    { class: "tool-row", "aria-expanded": "false" },
+    svg(ICONS.chevronRight, 9, { stroke: 2.2 }),
+    h("span", { class: "tool-label", text: toolLabel(call) }),
+  );
+  let open = false;
+  let filled = false;
+  row.addEventListener("click", () => {
+    open = !open;
+    row.setAttribute("aria-expanded", String(open));
+    row.classList.toggle("open", open);
+    body.classList.toggle("on", open);
+    // The body is built on the first open: a transcript of closed rows costs nothing.
+    if (open && !filled) {
+      filled = true;
+      fillBody(body, call.output ?? "");
+    }
+  });
+  return h("div", { class: "tool-call" }, row, body);
+}
+
+/** The head of an output, and the rest behind one click. */
+function fillBody(body: HTMLElement, output: string) {
+  const { shown, more } = capLines(output);
+  body.append(h("pre", { text: shown }));
+  if (!more) return;
+  const rest = h("button", { class: "tool-more", text: tn("{count} more line", "{count} more lines", more) });
+  rest.addEventListener("click", () => {
+    rest.remove();
+    body.append(h("pre", { text: restLines(output, BODY_LINES) }));
+  });
+  body.append(rest);
+}
 
 function bubble(message: ChatMessage): HTMLElement {
   if (message.role === "user") {
@@ -57,7 +101,9 @@ function bubble(message: ChatMessage): HTMLElement {
   const { prose, plan } = splitPlan(message.content);
   renderMarkdown(reply, prose);
   if (plan) reply.append(mailPlanCard(`chat-${message.id}-${message.content.length}`, "", message.content));
-  return h("div", { class: "chat-row" }, reply);
+  if (!message.tools?.length) return h("div", { class: "chat-row" }, reply);
+  // What the answer did, above what it says.
+  return h("div", { class: "chat-row" }, h("div", { class: "reply-stack" }, ...message.tools.map(toolRow), reply));
 }
 
 function typingDots(): HTMLElement {
@@ -270,9 +316,15 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   // The way in and out of full screen, in the chat's own chrome (Ctrl+F too).
   const fullBtn = h("button", { class: "full-btn" }, svg(ICONS.expand, 12, { stroke: 1.9 }));
   fullBtn.addEventListener("click", () => State.toggleChatFull());
+  // The most-used action in every comparable tool, so it gets its own control
+  // rather than a hunt through the answer's blocks.
+  const copyLast = copyControl("copy-btn", t(STRINGS.copyAnswer), () => {
+    const last = [...State.chatHistory].reverse().find((m) => m.role === "assistant");
+    return last ? splitPlan(last.content).prose : null;
+  });
   const modelRow = h("div", { class: "model-row" }, modelBtn);
   if (HOST_OS === "windows") modelRow.prepend(mailBtn);
-  modelRow.prepend(fullBtn);
+  modelRow.prepend(h("div", { class: "chat-chrome" }, fullBtn, copyLast));
 
   const body = h("div", { class: "chat-body" });
   const picker = buildPicker(() => {
@@ -462,6 +514,8 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       // Leaving the chat folds the picker away.
       if (State.view !== "prompt" && picker.isOpen) picker.close();
       drawModelButton();
+      // Nothing to copy before the first answer.
+      copyLast.hidden = !State.chatHistory.some((m) => m.role === "assistant");
       fullBtn.replaceChildren(svg(State.chatFull ? ICONS.shrink : ICONS.expand, 12, { stroke: 1.9 }));
       fullBtn.title = t(State.chatFull ? STRINGS.leaveFullScreen : STRINGS.fullScreen);
 

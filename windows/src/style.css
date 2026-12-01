@@ -1121,8 +1121,105 @@ input[type="range"]::-webkit-slider-thumb {
   display: none;
 }
 
+/* ── Tool calls in the transcript (views/chat.ts, core/tools.ts) ────────────
+   One row per call: the verb and what it touched, always named. The body is
+   capped when it is built, so an expanded 5000-line dump cannot flood the
+   transcript. */
+.reply-stack {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tool-call {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--dim-2);
+  text-align: left;
+  cursor: default;
+}
+
+.tool-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-2);
+}
+
+.tool-row svg {
+  flex: 0 0 auto;
+  color: var(--dim-4);
+  transition: transform 120ms ease;
+}
+
+.tool-row.open svg {
+  transform: rotate(90deg);
+}
+
+.tool-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11.5px var(--mono);
+}
+
+.tool-body {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: #0d0e12;
+}
+
+.tool-body.on {
+  display: flex;
+}
+
+.tool-body pre {
+  min-width: 0;
+  max-height: 320px;
+  overflow: auto;
+  font: 400 10.5px/1.4 var(--mono);
+  color: #c8cdd4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.tool-more {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--dim-2);
+  font: 400 10.5px var(--font);
+  cursor: default;
+}
+
+.tool-more:hover {
+  color: var(--ink-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .jump-pill {
+  .jump-pill,
+  .tool-row svg {
     transition: none;
   }
 }
@@ -1204,14 +1301,41 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+/* A code block: its language and its copy button on top, the code under them.
+   `min-width: 0` on both is what keeps a long line inside the block instead of
+   widening the transcript. */
 .md-pre {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
   padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   background: #0d0e12;
+}
+
+.md-pre-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.md-lang {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 9.5px/1 var(--mono);
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+  color: var(--dim-4);
+}
+
+.md-pre-head .md-copy {
+  margin-left: auto;
 }
 
 .md-pre pre {
@@ -1221,6 +1345,32 @@ input[type="range"]::-webkit-slider-thumb {
   color: #c8cdd4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Syntax colours, written once when a block is finished (core/highlight.ts). */
+.tok-c {
+  color: #6b7280;
+}
+
+.tok-s {
+  color: #a3d9a5;
+}
+
+.tok-n {
+  color: #e0b57c;
+}
+
+.tok-k {
+  color: #9aa7f5;
+}
+
+/* A diff block needs no tokenizer: one line, one colour. */
+.dl-add {
+  color: #86efac;
+}
+
+.dl-del {
+  color: var(--red-text);
 }
 
 .md-copy {
@@ -1544,6 +1694,40 @@ input[type="range"]::-webkit-slider-thumb {
 .full-btn:hover {
   background: rgba(255, 255, 255, 0.1);
   color: var(--ink-2);
+}
+
+/* The chat's own controls, kept together on the left of the model row. */
+.chat-chrome {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Copy the last answer — next to the full-screen control, out of the way of
+   the composer but always in the same place. */
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #7b8089;
+  cursor: default;
+}
+
+.copy-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-2);
+}
+
+.copy-btn.done {
+  color: var(--green);
+}
+
+.copy-btn[hidden] {
+  display: none;
 }
 
 /* ── Full-screen chat ───────────────────────────────────────────────────────
