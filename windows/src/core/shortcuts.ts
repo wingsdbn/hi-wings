@@ -39,6 +39,7 @@ export const SHORTCUT_TEXT = {
     diff: N_("Open / close current diff"),
     send: N_("Send the message"),
     newChat: N_("Start a new chat"),
+    fullScreen: N_("Full screen"),
     settings: N_("Open Settings"),
     pin: N_("Keep the island open"),
     close: N_("Close the island"),
@@ -371,6 +372,7 @@ export const ISLAND_SHORTCUTS: readonly { keys: string; description: string }[] 
   { keys: "Ctrl+E", description: SHORTCUT_TEXT.island.diff },
   { keys: "Ctrl+Enter", description: SHORTCUT_TEXT.island.send },
   { keys: "Ctrl+K", description: SHORTCUT_TEXT.island.newChat },
+  { keys: "Ctrl+F", description: SHORTCUT_TEXT.island.fullScreen },
   { keys: "Ctrl+,", description: SHORTCUT_TEXT.island.settings },
   { keys: "Ctrl+P", description: SHORTCUT_TEXT.island.pin },
   { keys: "Esc", description: SHORTCUT_TEXT.island.close },
@@ -386,6 +388,8 @@ export type IslandKeyAction =
   /** Ctrl+E: the latest edit's diff, or closes the one open (⌘E). */
   | { kind: "diff" }
   | { kind: "newChat" }
+  /** Ctrl+F: the chat takes the whole screen, or gives it back. */
+  | { kind: "fullScreen" }
   | { kind: "settings" }
   | { kind: "pin" };
 
@@ -411,6 +415,8 @@ export function islandKeyAction(
   if (digit) return { kind: "pill", number: Number(digit[1]) };
   const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase();
   if (letter === "k") return ctx.view === "prompt" ? { kind: "newChat" } : null;
+  // Only the chat has a full screen, and the island owns no Find to clash with.
+  if (letter === "f") return ctx.view === "prompt" ? { kind: "fullScreen" } : null;
   if (letter === "p") return { kind: "pin" };
   if (letter === "o") return { kind: "openSelection" };
   // The diff lives in the overview's left card: ⌘E means something only there.

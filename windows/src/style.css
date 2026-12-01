@@ -1068,6 +1068,15 @@ input[type="range"]::-webkit-slider-thumb {
   background: linear-gradient(135deg, #ff6b5b, #f7b32b, #2dd4a7, #38bdf8, #a78bfa);
 }
 
+/* Holds the transcript and the jump pill that floats over it. */
+.chat-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .chat-log {
   flex: 1 1 auto;
   min-height: 0;
@@ -1078,8 +1087,54 @@ input[type="range"]::-webkit-slider-thumb {
   padding: 2px 0;
 }
 
+/* Only while following is paused: the number of messages missed, and the way
+   back to the bottom (views/chat.ts, core/follow.ts). */
+.jump-pill {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: #1b1d22;
+  color: var(--ink-2);
+  font: 600 11px var(--font);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease-out;
+}
+
+.jump-pill.on {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.jump-count:empty {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jump-pill {
+    transition: none;
+  }
+}
+
+/* A message is its own rendering island: the ones off screen are not laid out
+   at all (the intrinsic size is the guess that keeps the scrollbar honest), so
+   a long transcript costs what is visible. */
 .chat-row {
   display: flex;
+  contain: content;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px;
 }
 
 .chat-row.user {
@@ -1315,7 +1370,7 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
 }
 
-.chat-body.picking .chat-log,
+.chat-body.picking .chat-scroll,
 .chat-body.picking .chip-row {
   display: none;
 }
@@ -1422,24 +1477,33 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: default;
 }
 
+/* The composer: always the last thing in the body, so it is pinned to the
+   bottom whatever the transcript does. */
 .chat-bar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   padding: 6px 10px;
   background: rgba(255, 255, 255, 0.07);
   border-radius: 12px;
 }
 
+/* Grows with the text, then scrolls inside itself: up to 8 lines full screen
+   (144 = 8 × the 18px line views/chat.ts measures with), but only 4 in the
+   small panel, where 8 would leave the conversation no room at all. */
 .chat-input {
   flex: 1 1 auto;
   min-width: 0;
   border: 0;
+  padding: 0;
   background: transparent;
   color: var(--ink);
-  font: 400 13px var(--font);
+  font: 400 13px/18px var(--font);
   outline: none;
   cursor: text;
+  resize: none;
+  max-height: 72px;
+  overflow-y: auto;
 }
 
 .chat-input::placeholder {
@@ -1462,6 +1526,58 @@ input[type="range"]::-webkit-slider-thumb {
 
 .send-btn:active {
   transform: scale(0.94);
+}
+
+/* The expand icon, in the chat's own chrome next to the model button. */
+.full-btn {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #7b8089;
+  cursor: default;
+}
+
+.full-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-2);
+}
+
+/* ── Full-screen chat ───────────────────────────────────────────────────────
+   Rust has already grown the window to the display's work area (island.rs);
+   the island fills it and everything below is plain reflow. The vertical axis
+   is the scarce one on a 1366×768 screen: header + composer stay under 100px. */
+
+#island.full {
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  transform: none;
+}
+
+#island.full .chat-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* A line of text across 1366px is unreadable: ~760px of it, centred. */
+#island.full .chat-body {
+  max-width: 792px;
+  margin: 0 auto;
+  padding: 6px 16px 10px;
+}
+
+#island.full .chat-log {
+  gap: 10px;
+}
+
+#island.full .chat-input {
+  max-height: 144px;
 }
 
 /* ── New Claude Code session (views/launch.ts, Mac LaunchView) ─────────── */

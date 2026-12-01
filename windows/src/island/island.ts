@@ -126,6 +126,8 @@ export class Island {
   private holdingOpen = false;
   /** Last shape handed to Rust for the click-through test. */
   private pushedRect = { x: -1, y: -1, w: -1, h: -1 };
+  /** Whether Rust has the window at the work area's size (the full-screen chat). */
+  private fullWindow = false;
 
   // Bot hover → love (IslandWindowController.botHoverIn)
   private botHovering = false;
@@ -880,13 +882,17 @@ export class Island {
   }
 
   private applyGeometry() {
-    const w = this.width.value;
-    const hh = this.height.value;
+    // Full screen: the window is the island, so style.css sizes it and the
+    // springs are left holding the panel's size for the way back.
+    const full = State.chatFull;
+    const w = full ? window.innerWidth || PANEL_W : this.width.value;
+    const hh = full ? window.innerHeight || PANEL_H : this.height.value;
     const r = this.radius.value;
-    this.islandEl.style.width = `${w}px`;
-    this.islandEl.style.height = `${hh}px`;
-    this.islandEl.style.borderRadius = `0 0 ${r}px ${r}px`;
-    this.islandEl.style.transform = `translateX(-50%)`;
+    this.islandEl.classList.toggle("full", full);
+    this.islandEl.style.width = full ? "" : `${w}px`;
+    this.islandEl.style.height = full ? "" : `${hh}px`;
+    this.islandEl.style.borderRadius = full ? "" : `0 0 ${r}px ${r}px`;
+    this.islandEl.style.transform = full ? "" : `translateX(-50%)`;
     // These follow the island as it resizes, so they belong here rather than in
     // the state-driven DOM sync.
     this.miniGrid.style.left = `${w - 40 - 14.5}px`;
@@ -906,10 +912,27 @@ export class Island {
 
   /** Island rect in window coordinates (origin top-left of the 720×320 window). */
   private islandRect(): { x: number; y: number; w: number; h: number } {
+    const viewportW = window.innerWidth > 0 ? window.innerWidth : PANEL_W;
+    // Full screen: the island is the whole window (see applyGeometry).
+    if (State.chatFull) return { x: 0, y: 0, w: viewportW, h: window.innerHeight || PANEL_H };
     const w = this.width.value;
     const hh = this.height.value;
-    const viewportW = window.innerWidth > 0 ? window.innerWidth : PANEL_W;
     return { x: (viewportW - w) / 2, y: 0, w, h: hh };
+  }
+
+  // ── Full-screen chat ────────────────────────────────────────────────────────
+
+  /**
+   * Keeps the window in step with `State.chatFull`: only the chat has a full
+   * screen, so any other view — or a folding island — gives it back.
+   */
+  private syncFullScreen() {
+    if (State.chatFull && !(State.mode === "expanded" && State.view === "prompt")) State.chatFull = false;
+    if (State.chatFull === this.fullWindow) return;
+    this.fullWindow = State.chatFull;
+    void Bridge.setChatFullScreen(this.fullWindow);
+    // The island's shape changed outright: let the next frame push the new one.
+    this.pushedRect = { x: -1, y: -1, w: -1, h: -1 };
   }
 
   // ── Window collapse (hidden → tiny wake strip, zero polling) ────────────────
@@ -1089,11 +1112,17 @@ export class Island {
     // does on macOS.
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && State.mode === "expanded") {
-        if (State.pendingApproval) this.foldApproval();
+        // Full screen steps back to the panel first; it never closes outright.
+        if (State.chatFull) State.toggleChatFull();
+        else if (State.pendingApproval) this.foldApproval();
         else if (!State.isPinned) this.collapse();
       }
       State.lastActivity = performance.now();
     });
+
+    // The window grows to the work area and back for the full-screen chat: the
+    // island is sized from the viewport then, so one frame re-reads it.
+    window.addEventListener("resize", () => this.ensureRunning());
 
     void onDragDrop((e) => this.onDragDrop(e));
 
@@ -1256,6 +1285,8 @@ export class Island {
     this.width.step(dt, nowMs);
     this.height.step(dt, nowMs);
     this.radius.step(dt, nowMs);
+    // Before the geometry, so the window is already the right size for it.
+    this.syncFullScreen();
     this.applyGeometry();
 
     if (this.dirty) {

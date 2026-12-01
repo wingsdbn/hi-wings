@@ -240,6 +240,9 @@ export const Bridge = {
   setCollapsed: (collapsed: boolean, width?: number, height?: number) =>
     call<void>("set_collapsed", { collapsed, width: width ?? null, height: height ?? null }),
 
+  /** Grows the window to the display's work area for the full-screen chat, or back. */
+  setChatFullScreen: (on: boolean) => call<void>("set_chat_full_screen", { on }),
+
   /**
    * Pushes the island shape in window coordinates. Rust flips click-through from
    * its own cursor poll, so the flag is never a frame behind a click.

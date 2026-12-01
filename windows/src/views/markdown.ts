@@ -262,5 +262,62 @@ function render(block: Block): HTMLElement {
 
 /** Replaces what `into` shows with the Markdown rendered. */
 export function renderMarkdown(into: HTMLElement, markdown: string) {
+  streamed.delete(into);
   into.replaceChildren(...parseMarkdown(markdown).map(render));
+}
+
+/** What a streaming answer's nodes were last built from. */
+const streamed = new WeakMap<HTMLElement, { keys: string[]; blocks: Block[] }>();
+
+/** How many leading entries `a` and `b` share. */
+export function sameUntil(a: readonly string[], b: readonly string[]): number {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return i;
+}
+
+/**
+ * The plain text `next` adds to the end of `prev`, or null when it is not
+ * simply more of the same paragraph: a rewrite, another kind of block, or text
+ * carrying something Markdown reads (`*`, a backtick, a bracket), which could
+ * turn what is already on screen into markup.
+ */
+export function appendedText(prev: Block | undefined, next: Block): string | null {
+  if (prev?.kind !== "paragraph" || next.kind !== "paragraph") return null;
+  if (!next.text.startsWith(prev.text)) return null;
+  const extra = next.text.slice(prev.text.length);
+  return /[`*_[\]]/.test(extra) ? null : extra;
+}
+
+/** The text node a block ends with, if it ends with one. */
+function tailText(node: ChildNode | undefined): Text | null {
+  const last = node?.lastChild;
+  return last && last.nodeType === 3 ? (last as Text) : null;
+}
+
+/**
+ * Markdown for an answer still arriving. Blocks that have not changed keep the
+ * nodes they already have, and the usual case — a few more words at the end —
+ * grows the text node itself. So a long answer costs what was added, never the
+ * whole message again.
+ */
+export function streamMarkdown(into: HTMLElement, markdown: string) {
+  const blocks = parseMarkdown(markdown);
+  const keys = blocks.map((b) => JSON.stringify(b));
+  const was = streamed.get(into);
+  const same = sameUntil(was?.keys ?? [], keys);
+  streamed.set(into, { keys, blocks });
+
+  // Only the last block changed, and only by growing: append and stop.
+  if (was && same === was.keys.length - 1 && same === keys.length - 1 && into.childNodes.length === keys.length) {
+    const extra = appendedText(was.blocks[same], blocks[same]);
+    const node = extra == null ? null : tailText(into.childNodes[same]);
+    if (node && extra != null) {
+      node.data += extra;
+      return;
+    }
+  }
+
+  while (into.childNodes.length > same) into.removeChild(into.childNodes[into.childNodes.length - 1]);
+  for (let i = same; i < blocks.length; i++) into.append(render(blocks[i]));
 }

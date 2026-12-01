@@ -197,6 +197,20 @@ fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, width: 
     platform::set_pointer_watch(!collapsed);
 }
 
+/// Full-screen chat: the window grows to the display's work area, or back to
+/// the panel. The page lays the chat out in CSS, so nothing is sent back.
+#[tauri::command]
+fn set_chat_full_screen(app: AppHandle, shared: State<Shared>, on: bool) {
+    let pref = shared.settings.lock().unwrap().screen.clone();
+    island::set_full_screen(on);
+    // A folded island stays folded: it grows into full screen when it opens.
+    let collapsed = shared.gate.collapsed.load(Ordering::Relaxed);
+    let size = *shared.gate.collapsed_size.lock().unwrap();
+    island::apply_geometry(&app, &pref, collapsed.then_some(size));
+    // A resize invalidates the click-through flag (as set_collapsed does).
+    island::refresh_click_through(&app, &shared.gate);
+}
+
 /// The front end pushes the island shape; Rust decides click-through from it.
 #[tauri::command]
 fn set_island_rect(app: AppHandle, shared: State<Shared>, x: f64, y: f64, width: f64, height: f64) {
@@ -929,6 +943,7 @@ pub fn run() {
             save_settings,
             set_system_languages,
             set_collapsed,
+            set_chat_full_screen,
             set_island_rect,
             focus_window,
             reposition,

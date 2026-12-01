@@ -254,6 +254,8 @@ class AppState {
   noteMessage: string | null = null;
   searchResult: SearchResult | null = null;
   chatHistory: ChatMessage[] = [];
+  /** The chat takes the whole work area (the island window grows to it). */
+  chatFull = false;
   pendingApproval: ApprovalInfo | null = null;
   /** Requests waiting in line when another card is already up (Mac ApprovalQueue). */
   approvalQueue: ApprovalInfo[] = [];
@@ -305,6 +307,13 @@ class AppState {
   /** Marks the UI dirty; the island re-renders on the next frame. */
   notify() {
     for (const fn of this.listeners) fn();
+  }
+
+  /** The chat full screen, or back to the panel (the expand icon, Ctrl+F, Escape). */
+  toggleChatFull() {
+    this.chatFull = !this.chatFull;
+    this.lastActivity = performance.now();
+    this.notify();
   }
 
   get focusTask(): AgentTask | null {

@@ -8,7 +8,8 @@
 
 import { h, svg, clear } from "./dom";
 import { ICONS } from "./icons";
-import { renderMarkdown } from "./markdown";
+import { renderMarkdown, streamMarkdown } from "./markdown";
+import { arrived, resumed, scrolled, type FollowState, FOLLOWING } from "../core/follow";
 import { Bridge, onEvent, type ChatContext, type ModelInfo } from "../core/bridge";
 import {
   activeModel, pickModel, providerDef, visibleProviders, withModel, type ProviderDef,
@@ -31,7 +32,15 @@ const STRINGS = {
   loading: N_("Loading models…"),
   noKey: N_("No API key — add it in Settings."),
   openSettings: N_("Open Settings"),
+  fullScreen: N_("Full screen"),
+  leaveFullScreen: N_("Leave full screen"),
+  jumpToLatest: N_("Jump to the latest message"),
 };
+
+/** The composer grows to this many lines, then scrolls inside itself. */
+const COMPOSER_MAX_LINES = 8;
+/** One line of the composer, in step with `.chat-input` in style.css. */
+const COMPOSER_LINE_H = 18;
 
 let nextId = 1;
 
@@ -222,12 +231,22 @@ function buildPicker(onChange: () => void): Picker {
 export function buildPrompt(onHeightChange: () => void): ViewHost {
   const chipRow = h("div", { class: "chip-row" });
   const log = h("div", { class: "chat-log" });
-  const input = h("input", {
-    type: "text",
+  // Over the transcript, only while following is paused: how many messages came
+  // in since, and the way back to the bottom.
+  const jumpCount = h("span", { class: "jump-count" });
+  const jump = h(
+    "button",
+    { class: "jump-pill", title: tl(STRINGS.jumpToLatest), "aria-label": tl(STRINGS.jumpToLatest) },
+    svg(ICONS.chevronDown, 11, { stroke: 2.2 }),
+    jumpCount,
+  );
+  // A textarea, not a field: Shift+Enter is a newline, and it grows with the text.
+  const input = h("textarea", {
     class: "chat-input",
+    rows: 1,
     placeholder: t(STRINGS.placeholderFirst),
     spellcheck: "false",
-  }) as HTMLInputElement;
+  }) as HTMLTextAreaElement;
   const send = h("button", { class: "send-btn", title: tl(STRINGS.send) }, svg(ICONS.arrowUp, 11));
   const bar = h("div", { class: "chat-bar" }, input, send);
 
@@ -248,15 +267,20 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     MailChat.on = !MailChat.on;
     mailBtn.classList.toggle("on", MailChat.on);
   });
+  // The way in and out of full screen, in the chat's own chrome (Ctrl+F too).
+  const fullBtn = h("button", { class: "full-btn" }, svg(ICONS.expand, 12, { stroke: 1.9 }));
+  fullBtn.addEventListener("click", () => State.toggleChatFull());
   const modelRow = h("div", { class: "model-row" }, modelBtn);
   if (HOST_OS === "windows") modelRow.prepend(mailBtn);
+  modelRow.prepend(fullBtn);
 
   const body = h("div", { class: "chat-body" });
   const picker = buildPicker(() => {
     body.classList.toggle("picking", picker.isOpen);
     drawModelButton();
   });
-  body.append(chipRow, log, picker.el, modelRow, bar);
+  // The pill floats over the transcript, so the two share a positioned box.
+  body.append(chipRow, h("div", { class: "chat-scroll" }, log, jump), picker.el, modelRow, bar);
   void loadSubscriptions().then(() => drawModelButton());
 
   const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body));
@@ -266,6 +290,36 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   let renderedCount = -1;
   // A local model answers token by token: where its text so far is shown.
   let live: HTMLElement | null = null;
+  // Does the view ride the bottom, and what has the reader missed (core/follow.ts).
+  let follow: FollowState = FOLLOWING;
+  /** Messages the log is showing, so a redraw can tell how many are new. */
+  let shown = 0;
+  /** The answer so far, and the frame that will show it (null = none asked for). */
+  let pendingText: string | null = null;
+
+  /** Rides the bottom while following; the pill says what was missed otherwise. */
+  function stick() {
+    if (follow.following) log.scrollTop = log.scrollHeight;
+    drawJump();
+  }
+
+  function drawJump() {
+    jump.classList.toggle("on", !follow.following);
+    jumpCount.textContent = follow.pending > 0 ? String(follow.pending) : "";
+  }
+
+  log.addEventListener("scroll", () => {
+    follow = scrolled(follow, log);
+    drawJump();
+  });
+
+  jump.addEventListener("click", () => {
+    follow = resumed();
+    // Jumped, not smooth-scrolled: every frame of a smooth scroll is "not at
+    // the bottom" and would stop following again on the way there.
+    log.scrollTop = log.scrollHeight;
+    drawJump();
+  });
 
   function drawModelButton() {
     const p = providerDef(State.settings.chatProvider);
@@ -281,15 +335,28 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     else picker.open();
   });
 
+  // Rust sends the whole answer so far on every token. Showing it is put off to
+  // the next frame, so a fast model costs one flush a frame, not one a token.
   void onEvent<string>("chat-delta", (text) => {
     if (!sending || !text) return; // nothing visible yet: the dots stay
-    if (!live) {
-      live = h("div", { class: "reply" });
-      log.querySelector(".typing")?.parentElement?.remove();
-      log.append(h("div", { class: "chat-row" }, live));
-    }
-    renderMarkdown(live, splitPlan(text).prose);
-    log.scrollTop = log.scrollHeight;
+    const first = pendingText == null;
+    pendingText = text;
+    if (!first) return;
+    requestAnimationFrame(() => {
+      const ready = pendingText;
+      pendingText = null;
+      if (!sending || ready == null) return;
+      if (!live) {
+        live = h("div", { class: "reply" });
+        log.querySelector(".typing")?.parentElement?.remove();
+        log.append(h("div", { class: "chat-row" }, live));
+        // The answer is a message arriving: it counts towards the pill.
+        shown++;
+        follow = arrived(follow);
+      }
+      streamMarkdown(live, splitPlan(ready).prose);
+      stick();
+    });
   });
 
   async function submit() {
@@ -297,7 +364,10 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     if (!query || sending) return;
     if (picker.isOpen) picker.close();
     input.value = "";
+    grow();
     sending = true;
+    // Sending is the reader coming back: the view follows the answer again.
+    follow = resumed();
     drawModelButton();
     Sound.play("send");
 
@@ -323,6 +393,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     } finally {
       sending = false;
       live = null;
+      pendingText = null;
       renderedCount = -1; // the finished answer replaces the streamed one
       drawModelButton();
       State.notify();
@@ -337,15 +408,28 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     }
   }
 
+  /** The field grows with the text, up to COMPOSER_MAX_LINES, then scrolls. */
+  function grow() {
+    input.style.height = "auto";
+    const wanted = input.scrollHeight || COMPOSER_LINE_H;
+    input.style.height = `${Math.min(wanted, COMPOSER_LINE_H * COMPOSER_MAX_LINES)}px`;
+  }
+
   send.addEventListener("click", () => void submit());
+  input.addEventListener("input", () => grow());
   input.addEventListener("keydown", (e) => {
-    const key = (e as KeyboardEvent).key;
-    if (key === "Enter") {
+    const event = e as KeyboardEvent;
+    const key = event.key;
+    if (key === "Enter" && !event.shiftKey) {
       e.preventDefault();
       void submit();
     } else if (key === "Escape" && picker.isOpen) {
       e.preventDefault();
       picker.close();
+    } else if (key === "Escape" && State.chatFull && !input.value) {
+      // Empty field: Escape reaches the island, which leaves full screen. With
+      // text in it, Escape must not close anything.
+      return;
     }
     e.stopPropagation(); // Escape closes the island, not the chat
   });
@@ -368,12 +452,18 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
         clear(log);
         for (const m of State.chatHistory) log.append(bubble(m));
         if (thinking) log.append(typingDots());
-        log.scrollTop = log.scrollHeight;
+        // What the log did not have yet feeds the pill while the reader is away.
+        const added = State.chatHistory.length - shown;
+        shown = State.chatHistory.length;
+        if (added > 0) follow = arrived(follow, added);
+        stick();
       }
 
       // Leaving the chat folds the picker away.
       if (State.view !== "prompt" && picker.isOpen) picker.close();
       drawModelButton();
+      fullBtn.replaceChildren(svg(State.chatFull ? ICONS.shrink : ICONS.expand, 12, { stroke: 1.9 }));
+      fullBtn.title = t(State.chatFull ? STRINGS.leaveFullScreen : STRINGS.fullScreen);
 
       input.placeholder = t(State.chatHistory.length === 0 ? STRINGS.placeholderFirst : STRINGS.placeholderNext);
       input.disabled = sending;

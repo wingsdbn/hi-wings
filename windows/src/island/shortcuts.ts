@@ -172,6 +172,9 @@ export function runIslandKey(host: ShortcutHost, action: IslandKeyAction) {
       Sound.play("blip");
       host.setView("prompt");
       break;
+    case "fullScreen":
+      State.toggleChatFull();
+      break;
     case "settings":
       void Bridge.openSettingsWindow();
       break;

@@ -425,6 +425,16 @@ fn top_inset_from(monitor_y: i32, work_y: i32) -> i32 {
     if (0..200).contains(&inset) { inset } else { 0 }
 }
 
+/// The chat is full screen: the window takes the whole work area instead of the
+/// panel. A flag rather than an argument because every other reason to place the
+/// window again — a display change, a reposition, waking from the strip — has to
+/// leave full screen as it is.
+static FULL_SCREEN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_full_screen(on: bool) {
+    FULL_SCREEN.store(on, Ordering::Relaxed);
+}
+
 pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: Option<(f64, f64)>) {
     let Some(win) = window(app) else { return };
     let Some(m) = target_monitor(app, pref) else { return };
@@ -433,11 +443,21 @@ pub fn apply_geometry(app: &AppHandle, pref: &str, collapsed: Option<(f64, f64)>
     let mp = *m.position();
     let ms = *m.size();
 
-    let (lw, lh) = collapsed.map(clamp_collapsed).unwrap_or((PANEL_W, PANEL_H));
+    // The work area, not the display: full screen must leave the taskbar reachable.
+    let full = collapsed.is_none() && FULL_SCREEN.load(Ordering::Relaxed);
+    let area = m.work_area();
+    let (lw, lh) = match collapsed {
+        Some(size) => clamp_collapsed(size),
+        None if full => (area.size.width as f64 / scale, area.size.height as f64 / scale),
+        None => (PANEL_W, PANEL_H),
+    };
     let pw = (lw * scale).round().max(1.0) as u32;
     let ph = (lh * scale).round().max(1.0) as u32;
-    let x = mp.x + (ms.width as i32 - pw as i32) / 2;
-    let y = mp.y + top_inset(&m);
+    let (x, y) = if full {
+        (area.position.x, area.position.y)
+    } else {
+        (mp.x + (ms.width as i32 - pw as i32) / 2, mp.y + top_inset(&m))
+    };
 
     // GTK never sizes a non-resizable window below its natural size (200 px
     // here), so on Linux the 6 px wake strip would stay a 200 px block. tao

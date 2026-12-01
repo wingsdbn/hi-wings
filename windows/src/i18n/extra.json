@@ -1861,6 +1861,21 @@
       "ko": "어디서나",
       "ja": "どこからでも"
     },
+    "Full screen": {
+      "zh-Hans": "全屏",
+      "hi": "पूर्ण स्क्रीन",
+      "es": "Pantalla completa",
+      "ar": "شاشة كاملة",
+      "fr": "Plein écran",
+      "bn": "পূর্ণ স্ক্রিন",
+      "pt-BR": "Tela cheia",
+      "ru": "Полный экран",
+      "id": "Layar penuh",
+      "de": "Vollbild",
+      "tr": "Tam ekran",
+      "ko": "전체 화면",
+      "ja": "フルスクリーン"
+    },
     "GOWA's release has no checksum to check the download against: nothing was installed.": {
       "zh-Hans": "GOWA 版本没有可用于校验的校验和：未安装任何内容。",
       "hi": "GOWA रिलीज़ में डाउनलोड जाँचने के लिए चेकसम नहीं है: कुछ इंस्टॉल नहीं हुआ।",
@@ -2416,6 +2431,21 @@
       "ko": "아일랜드를 띄울 화면",
       "ja": "アイランドの表示先"
     },
+    "Jump to the latest message": {
+      "zh-Hans": "跳到最新消息",
+      "hi": "नवीनतम संदेश पर जाएँ",
+      "es": "Ir al mensaje más reciente",
+      "ar": "الانتقال إلى أحدث رسالة",
+      "fr": "Aller au dernier message",
+      "bn": "সর্বশেষ মেসেজে যান",
+      "pt-BR": "Ir para a mensagem mais recente",
+      "ru": "Перейти к последнему сообщению",
+      "id": "Lompat ke pesan terbaru",
+      "de": "Zur neuesten Nachricht springen",
+      "tr": "En son mesaja git",
+      "ko": "최신 메시지로 이동",
+      "ja": "最新のメッセージへ移動"
+    },
     "Keep the island open": {
       "zh-Hans": "保持岛打开",
       "hi": "आइलैंड खुला रखें",
@@ -2535,6 +2565,21 @@
       "tr": "Açılışta başlat",
       "ko": "컴퓨터 시작 시 실행",
       "ja": "起動時に開く"
+    },
+    "Leave full screen": {
+      "zh-Hans": "退出全屏",
+      "hi": "पूर्ण स्क्रीन से बाहर आएँ",
+      "es": "Salir de pantalla completa",
+      "ar": "إنهاء الشاشة الكاملة",
+      "fr": "Quitter le plein écran",
+      "bn": "পূর্ণ স্ক্রিন থেকে বেরোন",
+      "pt-BR": "Sair da tela cheia",
+      "ru": "Выйти из полного экрана",
+      "id": "Keluar dari layar penuh",
+      "de": "Vollbild beenden",
+      "tr": "Tam ekrandan çık",
+      "ko": "전체 화면 종료",
+      "ja": "フルスクリーンを終了"
     },
     "Leave the user name and password out of the address.": {
       "zh-Hans": "请不要在地址中包含用户名和密码。",

@@ -57,6 +57,9 @@ class FakeElement {
   get firstChild() {
     return this.childNodes[0] ?? null;
   }
+  get lastChild() {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
   get textContent() {
     return this.childNodes.map((n) => n.textContent).join("");
   }
