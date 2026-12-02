@@ -302,6 +302,71 @@ Réglages → Chat → Local models → **Disconnect**. Efface l'URL sauvegardé
 
 ---
 
+## 5quater. Les outils du chat (la boucle)
+
+Le chat agit. Le modèle demande un outil, hi-wings le lance, lui rend le
+résultat et redemande, jusqu'à une réponse en texte. C'est exactement ce que
+la voix (« OK Wings ») fait depuis des semaines : la boucle n'a pas été
+réécrite, elle a été **branchée** sur le chemin du chat.
+
+**Ce qui est réutilisé.** `voice/brain.rs::tools()` déclare les cinq outils de
+hi-wings, `voice/mod.rs::run_tool` les exécute, et `openai_compat.rs` traduit
+outils et tours dans les deux sens pour tout fournisseur au format OpenAI
+(`local_chat.rs` passe par la même traduction). Le chat ajoute la boucle,
+`chat.rs::with_tools`, et rien d'autre.
+
+**Qui répond** est une seule décision, `chat::Backend` : Anthropic
+(`claude.rs`), un fournisseur cloud au format OpenAI (`openai_compat.rs`), ou
+un serveur de modèles de l'utilisateur (`local_chat.rs`). La voix pose la même
+question et obtient la même réponse. Chaque tour revient dans la forme
+d'Anthropic, quel que soit celui qui l'a écrit.
+
+**Les outils offerts** (`tools_for_turn`) :
+
+- les cinq de la voix — `pills`, `music`, `service_info`, `open_app`,
+  `prepare_email`. Aucun n'écrit, n'exécute ni ne modifie un fichier :
+  `prepare_email` **ouvre** l'app de courrier avec le texte dedans et n'envoie
+  jamais rien ;
+- la recherche web d'Anthropic, pour Claude seulement, comme toujours — elle
+  est déclarée **une fois** (deux outils du même nom dans une requête et l'API
+  refuse tout le tour), et `tools_for_openai` l'écarte pour les autres, qui ne
+  l'ont pas ;
+- les trois d'Études (§6ter), **uniquement** quand l'interrupteur est levé.
+
+**Le plafond.** Six tours d'outils, et la septième requête part **sans aucun
+outil** : le modèle répond alors avec ce qu'il a au lieu d'en demander un
+huitième. Une boucle sans plafond n'est pas lente, elle gèle les 8 Go de cette
+machine et l'écran de l'utilisateur. `offers_tools` est une fonction pure et
+testée : c'est la chose qui casserait en silence — sans la dernière requête
+sans outils, un tour finirait sans réponse dedans.
+
+**Dégradation.** Tous les modèles n'acceptent pas les outils. Si le **premier**
+tour échoue — rien n'a encore été lancé, rien n'est encore enregistré — le chat
+repart sur le flux de texte de toujours (`claude::send`,
+`openai_compat::send`, `local_chat::send`) et écrit une ligne dans le journal.
+Après qu'un outil a tourné, une erreur est une erreur : un outil qui a agi ne
+doit jamais agir deux fois. Un forfait CLI (Claude Code, Codex) garde son
+chemin intact : il lance ses propres outils sous ses propres permissions, et
+hi-wings ne lui en donne aucun.
+
+**Dans la transcription.** Chaque appel arrive à la page deux fois et dans la
+même forme (`ToolCall`, `src/core/tools.ts`) : en direct par un événement
+`chat-tool` dès qu'il est fini, puis avec le message (`message.tools`), qui est
+ce que redessine chaque reconstruction du fil. Une ligne nomme **ce que l'appel
+a touché** — le nom de l'app, la requête, le cours — jamais un nombre et jamais
+traduit : une ligne réduite à un compte cache ce qui entre dans le contexte du
+modèle et ne laisse aucun moment pour interrompre. `ok` n'est posé que sur un
+outil à qui l'on a demandé d'agir (sur un outil qui ne fait que lire, une coche
+ne dirait rien) ; `seconds` est omis sous la seconde. Un tour arrêté par Échap
+garde les lignes des outils qui ont tourné : ils ont bien touché ce qu'ils ont
+touché.
+
+**Streaming.** Un serveur de modèles diffuse toujours sa réponse jeton par
+jeton pendant la boucle : les fragments d'un appel d'outil sont remontés par
+leur index (`merge_calls`) et un appel à moitié écrit n'est jamais lancé.
+
+---
+
 ## 6. Mail (app Mail du Mac)
 
 - Vue `mail` : À (obligatoire, validation d'adresse), Objet (prérempli : nom du fichier), Message (optionnel, une ligne).
@@ -437,12 +502,13 @@ début traverse minuit (22:00 → 07:00, par défaut) ; deux bornes égales ne
 font pas de fenêtre. Pendant le silence rien ne part et rien n'est noté, donc
 un rappel tombé la nuit est dit au premier tour après la fin du silence.
 
-**Chat : l'interrupteur Études (L4).** Le chat n'a aucune boucle
-d'utilisation d'outils — `local_chat.rs` est un flux de jetons compatible
-OpenAI, rien de plus, et le relais devant lui ne porte pas d'appels d'outils.
-Études fait donc ce que fait Mail : la recherche a lieu **avant** l'appel au
-modèle et ce qu'elle trouve passe sous la question. Le modèle ne choisit pas de
-chercher ; la recherche a déjà eu lieu.
+**Chat : l'interrupteur Études (L4).** Deux choses, et dans cet ordre : la
+recherche que hi-wings fait d'avance, et les outils que le modèle choisit
+ensuite. La première a lieu **avant** l'appel au modèle, comme pour Mail, et
+ce qu'elle trouve passe sous la question : le modèle a de quoi répondre à la
+première réponse, même s'il refuse les outils. Les seconds lui permettent
+d'aller chercher la page que l'extrait cite, un second terme que la première
+réponse suggère, ou le bilan quand la question se révèle être une échéance.
 
 Un tour avec l'interrupteur levé (`chat_send`, paramètre `etudes: bool`) :
 
@@ -472,9 +538,31 @@ Un tour avec l'interrupteur levé (`chat_send`, paramètre `etudes: bool`) :
    citer `[id] document · page`, dire franchement quand le cours ne dit rien,
    et ne jamais répondre à un test noté. Les deux interrupteurs peuvent être
    levés en même temps : les deux jeux de règles s'ajoutent.
+5. **Les trois outils.** `ETUDES_TURN` levé, le chat ajoute à ses outils
+   (`chat.rs`, `tools_for_turn`) les trois d'Études — et seulement alors :
+   cinq outils sur les documents de cours sont cinq outils en travers d'une
+   question ordinaire. La boucle elle-même est décrite au §5quater.
+
+| Outil | Ce qu'il lance | Ce qu'il rend |
+|---|---|---|
+| `etudes_bilan` | `studyhub.py bilan` | le bilan du jour et de demain : cours, planning de révision, devoirs, cartes ★, examens, nouveautés |
+| `etudes_cherche(mots, cours?)` | `studyhub.py cherche <mots> [cours]` | les extraits `[id] cours · document · unité : extrait`, 30 au maximum (studyhub.py) |
+| `etudes_texte(cours, motif?)` | `studyhub.py texte <cours> <motif>` | le texte des documents du cours dont le nom contient `motif`, page par page |
+
+Les trois sont **en lecture seule**, lancés cachés
+(`crate::platform::no_console`), 30 s chacun au maximum — la minute du cahier
+est un plafond, et la boucle peut appeler six fois. Le nom de la
+sous-commande est choisi ici, jamais par le modèle : `tool_args` est une
+fonction pure et testée dans ce sens précis, parce que `sync`, `login` et
+`revue` existent dans le même programme. Une réponse vide n'est jamais rendue
+telle quelle — « rien trouvé, dis-le plutôt que de répondre de mémoire » — un
+modèle à qui l'on tend un résultat vide inventant ce qui aurait dû s'y
+trouver. Tout est tronqué à 8 000 caractères sur une frontière de ligne, par
+le `clip` qui sert déjà à l'injection.
 
 Pas de StudyHub, ou base occupée : la question repart telle quelle, sans bloc
-et sans erreur affichée.
+et sans erreur affichée, et les trois outils répondent que StudyHub n'est pas
+sur cette machine.
 
 **Mode révision (L5).** Les cartes ★ dues aujourd'hui, **plafonnées à 20**, en
 dur dans la requête du lecteur. Les 382 cartes sont toutes en retard — la plus
