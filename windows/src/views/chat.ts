@@ -14,6 +14,8 @@ import {
   applyMention, composerAction, dropQueued, matchCommands, matchFiles, mentionQuery, moveHighlight,
   nextInQueue, queued, recallIndex, slashQuery, type MentionFile,
 } from "../core/composer";
+import { calendarDetail } from "./calendar";
+import { OPEN_URLS, etudesCard, hasIntegrationData } from "./integrations";
 import { arrived, resumed, scrolled, type FollowState, FOLLOWING } from "../core/follow";
 import { Bridge, onEvent, type ChatContext, type ModelInfo } from "../core/bridge";
 import {
@@ -47,6 +49,17 @@ const STRINGS = {
 const COMPOSER_MAX_LINES = 8;
 /** One line of the composer, in step with `.chat-input` in style.css. */
 const COMPOSER_LINE_H = 18;
+
+const CALCOM = "integration_calcom";
+const ETUDES = "integration_etudes";
+
+/** What the side panel is showing. */
+type PanelTab = "calendar" | "etudes";
+
+// Outside the view on purpose: the panel is where you left it the next time you
+// open the chat. Two booleans are the whole memory — nothing is stored on disk.
+let panelOpen = false;
+let panelTab: PanelTab = "calendar";
 
 let nextId = 1;
 
@@ -332,11 +345,20 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     const last = [...State.chatHistory].reverse().find((m) => m.role === "assistant");
     return last ? splitPlan(last.content).prose : null;
   });
+  // The side panel's switch. It belongs to the full screen only: in the small
+  // panel there is nowhere to put it.
+  const panelBtn = h("button", { class: "panel-btn", title: tl("Schedule") }, svg(ICONS.stack, 11, { stroke: 1.9 }));
+  panelBtn.addEventListener("click", () => {
+    panelOpen = !panelOpen;
+    Sound.play("pop");
+    drawPanel();
+  });
   const modelRow = h("div", { class: "model-row" }, modelBtn);
   if (HOST_OS === "windows") modelRow.prepend(mailBtn);
-  modelRow.prepend(h("div", { class: "chat-chrome" }, fullBtn, copyLast));
+  modelRow.prepend(h("div", { class: "chat-chrome" }, fullBtn, panelBtn, copyLast));
 
   const body = h("div", { class: "chat-body" });
+  const panel = h("div", { class: "chat-panel" });
   const picker = buildPicker(() => {
     body.classList.toggle("picking", picker.isOpen);
     drawModelButton();
@@ -345,7 +367,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   body.append(chipRow, h("div", { class: "chat-scroll" }, log, jump), picker.el, queueRow, modelRow, menu, bar);
   void loadSubscriptions().then(() => drawModelButton());
 
-  const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body));
+  const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body, panel));
   (el.querySelector(".card") as HTMLElement).style.setProperty("--wash", "rgba(99,102,241,0.5)");
 
   let sending = false;
@@ -719,6 +741,70 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     drawMenu();
   }
 
+  // ── The side panel ──────────────────────────────────────────────────────────
+
+  /** What the panel last drew, so an unchanged tick costs nothing. */
+  let panelDrawn = "";
+  let panelData: unknown = null;
+
+  /**
+   * One panel, showing the calendar or Études and never both: the screen is
+   * small and the processor is from 2017. Closed, it holds nothing — no
+   * element, no listener, no timer — which is the rule, not a preference.
+   */
+  function drawPanel() {
+    panelBtn.hidden = !State.chatFull;
+    panelBtn.classList.toggle("on", panelOpen && State.chatFull);
+    const open = panelOpen && State.chatFull;
+    panel.classList.toggle("on", open);
+    if (!open) {
+      if (panelDrawn !== "") {
+        clear(panel);
+        panelDrawn = "";
+        panelData = null;
+      }
+      return;
+    }
+    const data = State.integrations[panelTab === "calendar" ? CALCOM : ETUDES]?.data;
+    if (panelDrawn === panelTab && panelData === data) return;
+    panelDrawn = panelTab;
+    panelData = data ?? null;
+    clear(panel);
+    panel.append(panelTabs(), panelBody());
+  }
+
+  function panelTabs(): HTMLElement {
+    const tab = (id: PanelTab, name: string) => {
+      const b = h("button", { class: id === panelTab ? "panel-tab on" : "panel-tab", text: name });
+      b.addEventListener("click", () => {
+        if (id === panelTab) return;
+        panelTab = id;
+        drawPanel();
+      });
+      return b;
+    };
+    // Cal.com and Études are names, not words: they read the same everywhere.
+    return h("div", { class: "panel-tabs" }, tab("calendar", "Cal.com"), tab("etudes", "Études"));
+  }
+
+  function panelBody(): HTMLElement {
+    if (panelTab === "etudes") {
+      return h("div", { class: "panel-body" }, etudesCard());
+    }
+    if (!hasIntegrationData(CALCOM)) {
+      return h("div", { class: "panel-body" }, h("div", { class: "int-empty", text: t("No calls scheduled") }));
+    }
+    const data = (State.integrations[CALCOM]?.data ?? {}) as Record<string, unknown>;
+    return h("div", { class: "panel-body" }, calendarDetail(
+      data,
+      () => {
+        panelOpen = false;
+        drawPanel();
+      },
+      () => void Bridge.openUrl(OPEN_URLS[CALCOM]),
+    ));
+  }
+
   /** The field grows with the text, up to COMPOSER_MAX_LINES, then scrolls. */
   function grow() {
     input.style.height = "auto";
@@ -809,6 +895,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
         if (picker.isOpen) picker.close();
         closeMenu();
       }
+      drawPanel();
       drawModelButton();
       // Nothing to copy before the first answer.
       copyLast.hidden = !State.chatHistory.some((m) => m.role === "assistant");

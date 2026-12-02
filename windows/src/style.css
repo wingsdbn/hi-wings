@@ -1730,6 +1730,32 @@ input[type="range"]::-webkit-slider-thumb {
   display: none;
 }
 
+/* The side panel's switch, next to the full-screen one. */
+.panel-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #7b8089;
+  cursor: default;
+}
+
+.panel-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-2);
+}
+
+.panel-btn.on {
+  background: rgba(99, 102, 241, 0.26);
+  color: var(--ink);
+}
+
+.panel-btn[hidden] {
+  display: none;
+}
+
 /* ── The queue and the two menus (views/chat.ts) ─────────────────────────────
    Both sit directly above the composer: they answer the one question
    "what happens when I press Enter". Empty, neither takes any room. */
@@ -1873,6 +1899,63 @@ input[type="range"]::-webkit-slider-thumb {
 
 #island.full .chat-input {
   max-height: 144px;
+}
+
+/* The side panel: only in full screen, and only one of the two things at a
+   time. Closed it is not in the tree at all (views/chat.ts empties it), so it
+   costs nothing — the card is a plain row when it is there, and the chat keeps
+   its centred measure beside it. */
+.chat-panel {
+  display: none;
+}
+
+#island.full .chat-card {
+  display: flex;
+  align-items: stretch;
+}
+
+#island.full .chat-card > .chat-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#island.full .chat-panel.on {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 278px;
+  min-width: 0;
+  padding: 8px 12px 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.panel-tab {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dim-3);
+  font: 400 11.5px var(--font);
+  cursor: default;
+}
+
+.panel-tab.on {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--ink);
+}
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* ── New Claude Code session (views/launch.ts, Mac LaunchView) ─────────── */

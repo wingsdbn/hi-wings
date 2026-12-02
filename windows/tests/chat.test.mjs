@@ -334,6 +334,45 @@ test("no file is asked for until an @ is typed", async () => {
   assert.deepEqual(view.el.find(".cmd-row"), []);
 });
 
+// ── The side panel ───────────────────────────────────────────────────────────
+
+test("the side panel belongs to the full screen and holds nothing when closed", () => {
+  State.integrations = {
+    integration_calcom: { data: { bookings: [], rangeStart: Date.now(), rangeEnd: Date.now() }, error: null, loaded: true, configured: true },
+    integration_etudes: { data: { deadlines: [], exams: [] }, error: null, loaded: true, configured: true },
+  };
+  view.sync();
+  assert.ok($(".panel-btn").hidden, "no switch in the small panel");
+  assert.deepEqual($(".chat-panel").childNodes, []);
+
+  State.chatFull = true;
+  view.sync();
+  assert.ok(!$(".panel-btn").hidden);
+  assert.deepEqual($(".chat-panel").childNodes, [], "shut until it is asked for");
+
+  $(".panel-btn").fire("click");
+  assert.ok($(".chat-panel").classList.contains("on"));
+  assert.deepEqual(view.el.find(".panel-tab").map((t) => t.textContent), ["Cal.com", "Études"]);
+  // One thing at a time: the calendar, or Études, never both.
+  assert.equal(view.el.find(".cal-card").length, 1);
+  assert.equal(view.el.find(".int-card").length, 1);
+
+  view.el.find(".panel-tab")[1].fire("click");
+  assert.equal(view.el.find(".cal-card").length, 0);
+  assert.equal(view.el.find(".int-card").length, 1);
+
+  // Closed again, and on the way out of full screen: nothing left in the tree.
+  $(".panel-btn").fire("click");
+  assert.deepEqual($(".chat-panel").childNodes, []);
+  $(".panel-btn").fire("click");
+  assert.ok($(".chat-panel").childNodes.length > 0);
+  State.chatFull = false;
+  view.sync();
+  assert.deepEqual($(".chat-panel").childNodes, []);
+  assert.ok($(".panel-btn").hidden);
+  State.integrations = {};
+});
+
 test("a failed answer leaves the chat for the note without taking the focus", async () => {
   answers.chat_send = () => Promise.reject(new Error("no key"));
   const input = $(".chat-input");

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>hi-wings — full-screen chat preview</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0c0e; }
+      /* The work area Rust grows the window to on the smallest screen it runs on. */
+      #root { position: relative; width: 1366px; height: 728px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./chat-preview.ts"></script>
+  </body>
+</html>
