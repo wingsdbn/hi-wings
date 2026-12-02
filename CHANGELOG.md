@@ -115,6 +115,15 @@ contributors who wrote that code.
   `plan`; a word that is not one of them passes in silence, which is how
   `default` wasted a measurement.)
 
+  And the folder is now on screen while something is happening in it, above
+  the waiting dots: *Reading in D:epos\mon-projet*, *Working in* it, or
+  *Working in* it *and asking you before each command*. The line comes from
+  Rust, not from the settings, because whether the folder applies to a turn
+  depends on the rung, on whether a file was dropped and on the provider — a
+  line drawn from the settings alone would have been right most of the time
+  and wrong exactly when it mattered. It goes when the turn ends, whether it
+  answered, failed or was stopped.
+
 - **The bubble: what you have selected, answered where you are looking.**
   Asking about something on screen meant leaving it — copy, open the island,
   paste, read, go back. Select text in any application and press Ctrl+Alt+B:

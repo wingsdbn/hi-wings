@@ -15,11 +15,13 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::process::Stdio;
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter};
 use tokio::io::AsyncWriteExt;
 
 use crate::chat::{self, Chat, ChatContext, ChatReply, ModelInfo};
@@ -33,6 +35,28 @@ const CHAT_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_INLINE_TEXT: u64 = 200_000;
 
 /// The Gemini CLI policy that keeps a run off the web while it reads a file.
+/// The app's own handle, kept at startup.
+///
+/// A turn reaches here from the island or from the phone, and only the island
+/// path carries a handle down to it — but the folder belongs on screen either
+/// way, so it is read from here rather than threaded through both.
+static APP: OnceLock<AppHandle> = OnceLock::new();
+
+pub fn setup(app: &AppHandle) {
+    let _ = APP.set(app.clone());
+}
+
+/// Tells the island where this turn is working, and with `None` that it is
+/// over. Nothing is emitted for a turn with no folder, so the line can never
+/// name a folder that is not in play — which is the whole reason this comes
+/// from here and is not worked out again in the page: only this function
+/// knows whether the folder really applies to the turn.
+fn working_in(dir: Option<&Path>, mode: crate::agent_scope::Mode) {
+    let Some(app) = APP.get() else { return };
+    let where_ = dir.map(|dir| json!({ "dir": dir.display().to_string(), "rung": mode.rung() }));
+    let _ = app.emit_to(crate::island::WINDOW_LABEL, "chat-where", where_);
+}
+
 /// The config that points a turn's permission prompts at `hiwings-hook mcp`,
 /// the little MCP server in the relay (hook/src/mcp.rs). Every call the rules
 /// do not grant outright then arrives in the island as an ordinary approval
@@ -560,8 +584,11 @@ pub async fn send(
             // folder is never a guess, and neither is the rung.
             crate::log::line(format!("agent: {} in {}", mode.verb(), dir.display()));
         }
+        // On screen for as long as the turn lasts, so the folder is never a
+        // guess while something is happening in it.
+        working_in(read_dir.filter(|_| looking.is_some()), mode);
         let prompt = claude_code::chat_prompt(&turn.history, turn.first, context.as_ref(), &query);
-        claude_code::ask(&claude_code::Request {
+        let answer = claude_code::ask(&claude_code::Request {
             model,
             system: &system,
             prompt: &prompt,
@@ -574,7 +601,11 @@ pub async fn send(
             work_dir: looking.as_deref(),
             timeout: CHAT_TIMEOUT,
         })
-        .await?
+        .await;
+        // Taken down whether the turn answered, failed or was stopped: a line
+        // left behind would say work is going on in a folder when none is.
+        working_in(None, mode);
+        answer?
     } else {
         let prompt = chat_prompt(&turn.history, turn.first, context.as_ref(), &query);
         let policy = (cli == Cli::Gemini && reads_file).then(|| {

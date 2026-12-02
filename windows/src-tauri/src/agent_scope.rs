@@ -221,6 +221,16 @@ impl Mode {
         }
     }
 
+    /// The rung as the settings write it, so the island can word the line it
+    /// shows while a turn is on without knowing anything about permissions.
+    pub fn rung(self) -> &'static str {
+        match self {
+            Self::Look => "look",
+            Self::Work => "work",
+            Self::All => "all",
+        }
+    }
+
     /// Whether a call this rung does not grant outright goes to the island
     /// instead of being refused. Only true for the rung that has somebody to
     /// ask: with nobody there, a question is just a slower refusal.

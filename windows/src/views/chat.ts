@@ -127,12 +127,37 @@ function bubble(message: ChatMessage): HTMLElement {
   return h("div", { class: "chat-row" }, h("div", { class: "reply-stack" }, ...message.tools.map(toolRow), reply));
 }
 
+/**
+ * Where Rust says the turn in flight is working, or null.
+ *
+ * It is never worked out here. Whether the folder applies to a turn depends on
+ * the rung, on whether a file was dropped and on the provider — all of which
+ * live in cli_relay.rs, so a line drawn from the settings alone would be right
+ * most of the time and wrong exactly when it mattered.
+ */
+let workingIn: { dir: string; rung: string } | null = null;
+
+/** The folder in plain sight while something is happening in it. */
+function whereRow(): HTMLElement | null {
+  if (!workingIn) return null;
+  const folder = workingIn.dir;
+  const text =
+    workingIn.rung === "all"
+      ? t("Working in {folder}, and asking you before each command", { folder })
+      : workingIn.rung === "work"
+        ? t("Working in {folder}", { folder })
+        : t("Reading in {folder}", { folder });
+  return h("div", { class: "tool-row chat-where", text });
+}
+
 function typingDots(): HTMLElement {
-  return h(
-    "div",
-    { class: "chat-row" },
-    h("div", { class: "typing" }, h("i"), h("i"), h("i")),
-  );
+  const dots = h("div", { class: "typing" }, h("i"), h("i"), h("i"));
+  const where = whereRow();
+  // Above the dots, in the same stack a tool row uses: one more thing the
+  // turn is doing, and it reads as one.
+  return where
+    ? h("div", { class: "chat-row" }, h("div", { class: "reply-stack" }, where, dots))
+    : h("div", { class: "chat-row" }, dots);
 }
 
 /** The coloured chip showing what the question is about (a dropped file). */
@@ -502,6 +527,21 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   // answer is touching is the one thing worth seeing before it is over, and
   // the end of the turn is too late to interrupt. The same calls come back
   // kept with the message, which is what every later redraw draws.
+  // The folder this turn works in, the moment Rust knows it, and null when
+  // the turn is over however it ended.
+  void onEvent<{ dir: string; rung: string } | null>("chat-where", (where) => {
+    workingIn = where;
+    // No dots means the answer is already being written, and on this path
+    // (cli_relay.rs, the only one that emits a folder) that is the end of the
+    // work in it. The dots carry the line, so they are taken out and made
+    // again at the end of the log, exactly as a tool row does below.
+    if (!dots) return;
+    dots.remove();
+    dots = typingDots();
+    log.append(dots);
+    stick();
+  });
+
   void onEvent<ToolCall>("chat-tool", (call) => {
     if (!sending) return;
     liveTools.push(call);
@@ -560,6 +600,8 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   async function turn(query: string): Promise<number> {
     const id = ++turnId;
     sending = true;
+    // A folder from the turn before must not sit under the new one's dots.
+    workingIn = null;
     streamed = "";
     liveTools = [];
     liveRows = [];

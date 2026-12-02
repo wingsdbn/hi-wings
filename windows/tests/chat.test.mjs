@@ -461,6 +461,41 @@ test("a refused question reads as an answer, not as a turn that failed", async (
   State.integrations = {};
 });
 
+test("the folder is in plain sight while the turn works in it", async () => {
+  let finish;
+  answers.chat_send = () => new Promise((resolve) => (finish = resolve));
+  type("tidy my project");
+  press("Enter");
+  await flush();
+  view.sync();
+  assert.ok($(".typing"), "the dots are waiting at the end of the log");
+  // Nothing is claimed from the settings alone: only Rust knows whether the
+  // folder really applies to this turn.
+  assert.deepEqual(view.el.find(".chat-where"), [], "no folder before Rust names one");
+
+  emit("chat-where", { dir: "D:\\repos\\mon-projet", rung: "work" });
+  assert.deepEqual(
+    view.el.find(".chat-where").map((r) => r.textContent),
+    ["Working in D:\\repos\\mon-projet"],
+  );
+  assert.ok($(".typing"), "and the answer is still coming");
+
+  // The top rung says so too: what may happen in the folder is not the same.
+  emit("chat-where", { dir: "D:\\repos\\mon-projet", rung: "all" });
+  assert.deepEqual(
+    view.el.find(".chat-where").map((r) => r.textContent),
+    ["Working in D:\\repos\\mon-projet, and asking you before each command"],
+  );
+
+  // The turn is over, however it ended: a line left behind would say work is
+  // going on in a folder when none is.
+  emit("chat-where", null);
+  assert.deepEqual(view.el.find(".chat-where"), []);
+  finish({ text: "Done." });
+  await flush();
+  view.sync();
+});
+
 // ── The side panel ───────────────────────────────────────────────────────────
 
 test("the side panel belongs to the full screen and holds nothing when closed", () => {

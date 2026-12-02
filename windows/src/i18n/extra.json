@@ -4336,6 +4336,21 @@
       "ko": "릴레이에 연결하는 중…",
       "ja": "リレーに接続中…"
     },
+    "Reading in {folder}": {
+      "zh-Hans": "正在读取 {folder}",
+      "hi": "{folder} में पढ़ना",
+      "es": "Leyendo en {folder}",
+      "ar": "قراءة في {folder}",
+      "fr": "Lecture dans {folder}",
+      "bn": "{folder}-এ পড়া হেমায়",
+      "pt-BR": "Lendo em {folder}",
+      "ru": "Чтение в {folder}",
+      "id": "Membaca di {folder}",
+      "de": "Liest in {folder}",
+      "tr": "{folder} içinde okuyor",
+      "ko": "{folder}에서 읽는 중",
+      "ja": "{folder} を読んでいます"
+    },
     "Recently": {
       "zh-Hans": "最近",
       "hi": "हाल ही में",
@@ -6855,6 +6870,36 @@
       "tr": "İş akışı",
       "ko": "워크플로",
       "ja": "ワークフロー"
+    },
+    "Working in {folder}": {
+      "zh-Hans": "正在 {folder} 中工作",
+      "hi": "{folder} में काम",
+      "es": "Trabajando en {folder}",
+      "ar": "عمل في {folder}",
+      "fr": "Travail dans {folder}",
+      "bn": "{folder}-এ কাজ চলছে",
+      "pt-BR": "Trabalhando em {folder}",
+      "ru": "Работа в {folder}",
+      "id": "Bekerja di {folder}",
+      "de": "Arbeitet in {folder}",
+      "tr": "{folder} içinde çalışıyor",
+      "ko": "{folder}에서 작업 중",
+      "ja": "{folder} で作業しています"
+    },
+    "Working in {folder}, and asking you before each command": {
+      "zh-Hans": "正在 {folder} 中工作，每条命令都先问你",
+      "hi": "{folder} में काम, और हर कमांड से पहले आपसे पूंछना",
+      "es": "Trabajando en {folder}, y preguntándote antes de cada comando",
+      "ar": "عمل في {folder}، وسؤالك قبل كل أمر",
+      "fr": "Travail dans {folder}, avec ton accord avant chaque commande",
+      "bn": "{folder}-এ কাজ চলছে, আর প্রতিটি কমান্ডের আগে আপনাকে জিজ্ঞাসা",
+      "pt-BR": "Trabalhando em {folder}, e perguntando antes de cada comando",
+      "ru": "Работа в {folder}, с вопросом перед каждой командой",
+      "id": "Bekerja di {folder}, dan bertanya sebelum setiap perintah",
+      "de": "Arbeitet in {folder} und fragt vor jedem Befehl",
+      "tr": "{folder} içinde çalışıyor ve her komuttan önce sana soruyor",
+      "ko": "{folder}에서 작업 중, 명령마다 먼저 묻기",
+      "ja": "{folder} で作業し、コマンドごとに確認します"
     },
     "Write to {path} failed: {error}": {
       "zh-Hans": "写入 {path} 失败：{error}",

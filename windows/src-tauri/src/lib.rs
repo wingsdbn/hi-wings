@@ -1179,6 +1179,7 @@ pub fn run() {
             desktop::setup(&handle);
             flow::setup(&handle);
             bubble::setup(&handle);
+            cli_relay::setup(&handle);
             dashboard::setup(&handle);
             notes::setup(&handle);
 
