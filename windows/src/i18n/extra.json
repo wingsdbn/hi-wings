@@ -4126,6 +4126,21 @@
       "ko": "모찌 옆에 띄울 모찌를 {max}개까지 골라 주세요 — {used}/{max}개 사용 중. 키는 디스크가 아니라 {store}에 보관돼요.",
       "ja": "Plume の横に表示するピルを最大 {max} 個選んでください — {used}/{max} 使用中。キーは {store} に保存され、ディスクには保存されません。"
     },
+    "Pills": {
+      "zh-Hans": "胶囊",
+      "hi": "पिल",
+      "es": "Píldoras",
+      "ar": "الكبسولات",
+      "fr": "Pastilles",
+      "bn": "পিল",
+      "pt-BR": "Pílulas",
+      "ru": "Пилюли",
+      "id": "Pil",
+      "de": "Pills",
+      "tr": "Araçlar",
+      "ko": "모찌",
+      "ja": "ピル"
+    },
     "Plume checks hi-wings's releases on GitHub a few times a day and tells you when one is out. Nothing about you is sent.": {
       "zh-Hans": "Plume 每天会在 GitHub 上查看几次 hi-wings 的版本，有新版本时告诉你。不会发送任何关于你的信息。",
       "hi": "Plume दिन में कुछ बार GitHub पर hi-wings के रिलीज़ देखता है और नया आने पर बताता है। आपके बारे में कुछ नहीं भेजा जाता।",

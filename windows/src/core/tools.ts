@@ -50,7 +50,7 @@ export const TOOL_LABELS: Record<string, string> = {
   // (src-tauri/src/voice/mod.rs, src-tauri/src/etudes.rs). Each verb reuses a
   // word the app is already translated into: the row has to read in all 14
   // languages the day the tool ships, not the day a new string is translated.
-  pills: N_("Active pills"),
+  pills: N_("Pills"),
   music: N_("Play"),
   service_info: N_("Reads"),
   open_app: N_("Open"),
