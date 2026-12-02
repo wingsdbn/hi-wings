@@ -408,9 +408,19 @@ pub fn model_for(settings: &Settings, provider: &str) -> String {
 fn checked_context(context: ChatContext) -> Result<ChatContext, String> {
     match context {
         ChatContext::File { name, path } => {
-            let inbox = crate::files::inbox_dir();
-            if !is_inside(&inbox, std::path::Path::new(&path)) {
-                return Err(crate::i18n::t("Only a file dropped on the island can be sent with a question."));
+            let path_ = std::path::Path::new(&path);
+            // Two places, and only two: hi-wings's own copy of what was
+            // dropped on the island, and the folder the user pointed Plume at
+            // in Settings. The second is vetted by agent_scope, which already
+            // refuses a drive, a home folder and anything holding credentials
+            // — so the question of what may be read was answered once, there,
+            // rather than a second time here.
+            let allowed = is_inside(&crate::files::inbox_dir(), path_)
+                || crate::agent_scope::allowed().is_some_and(|dir| is_under(&dir, path_));
+            if !allowed {
+                return Err(crate::i18n::t(
+                    "Only a file dropped on the island, or one in the folder Plume may look at, can be sent with a question.",
+                ));
             }
             Ok(ChatContext::File { name, path })
         }
@@ -418,28 +428,128 @@ fn checked_context(context: ChatContext) -> Result<ChatContext, String> {
     }
 }
 
-/// The files a question may carry: hi-wings's own copies of what was dropped
-/// on the island, newest first, for the `@` menu in the composer. Read through
-/// the very check `checked_context` applies, so the menu can never offer a
-/// file the turn would then refuse.
+/// How deep into the project folder the `@` menu looks.
+///
+/// Three levels reach `src/core/tools.ts` without walking a whole tree on a
+/// machine with one slow disk. The menu shows eight lines at a time and
+/// filters on what is typed, so depth is about what can be found, not about
+/// how long the list is.
+const PROJECT_DEPTH: usize = 3;
+
+/// How many project files the menu holds at most. Reached, the walk stops: a
+/// repository with a hundred thousand files must not freeze the composer.
+const PROJECT_FILES: usize = 400;
+
+/// Bigger than this and no model takes it in a question anyway, so offering it
+/// would only promise something that fails later.
+const PROJECT_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Folders that hold build output or somebody else's code. Skipping them is
+/// what keeps the walk small — `target/` alone is most of this repository.
+const PROJECT_SKIP: &[&str] =
+    &["node_modules", "target", "dist", "build", "out", "vendor", "__pycache__", "venv", "coverage"];
+
+/// Names that are a secret whatever folder they sit in. The folder itself was
+/// already vetted by agent_scope; this is the second rule, about one file: a
+/// key or a certificate is never what somebody meant to attach to a question,
+/// and the `@` menu must not be the thing that sends one to a model.
+fn is_secret(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    // Everything starting with a dot: `.env` is the one that matters, and the
+    // rest (`.git`, `.vscode`) is nobody's attachment either.
+    lower.starts_with('.')
+        || [".pem", ".key", ".pfx", ".p12", ".keystore", ".jks", ".ppk"]
+            .iter()
+            .any(|ext| lower.ends_with(ext))
+        || ["id_rsa", "id_ed25519", "credentials", "secrets"]
+            .iter()
+            .any(|stem| lower.starts_with(stem))
+}
+
+/// The files a question may carry, for the `@` menu in the composer: hi-wings's
+/// own copies of what was dropped on the island, then what is in the folder the
+/// user pointed Plume at, both newest first.
+///
+/// Read through the very checks `checked_context` applies, so the menu can
+/// never offer a file the turn would then refuse. The project files carry their
+/// path inside the folder as their name — `src/core/tools.ts`, not `tools.ts` —
+/// because two files called `index.ts` are the normal case in a project and a
+/// menu that cannot tell them apart is worse than no menu.
 #[tauri::command]
 pub fn chat_files() -> Vec<ChatFile> {
     let inbox = crate::files::inbox_dir();
-    let Ok(entries) = std::fs::read_dir(&inbox) else { return Vec::new() };
-    let mut out: Vec<(std::time::SystemTime, ChatFile)> = Vec::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !is_inside(&inbox, &path) {
-            continue;
+    let mut out: Vec<ChatFile> = Vec::new();
+    let mut dropped: Vec<(std::time::SystemTime, ChatFile)> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(&inbox) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !is_inside(&inbox, &path) {
+                continue;
+            }
+            let at = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            dropped.push((at, ChatFile {
+                name: entry.file_name().to_string_lossy().to_string(),
+                path: path.to_string_lossy().to_string(),
+            }));
         }
-        let at = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
-        out.push((at, ChatFile {
-            name: entry.file_name().to_string_lossy().to_string(),
-            path: path.to_string_lossy().to_string(),
-        }));
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
-    out.into_iter().map(|(_, f)| f).collect()
+    dropped.sort_by(|a, b| b.0.cmp(&a.0));
+    out.extend(dropped.into_iter().map(|(_, f)| f));
+    // What was dropped comes first: it was dropped for this question. The
+    // project is what the user goes looking for by typing a name.
+    out.extend(project_files());
+    out
+}
+
+/// The folder the user pointed Plume at, walked breadth-first so the files
+/// nearest the top — the ones somebody names — come before the deep ones.
+fn project_files() -> Vec<ChatFile> {
+    let Some(root) = crate::agent_scope::allowed() else { return Vec::new() };
+    let Ok(root) = root.canonicalize() else { return Vec::new() };
+    let mut found: Vec<(std::time::SystemTime, ChatFile)> = Vec::new();
+    let mut queue = vec![(root.clone(), 0usize)];
+    while let Some((dir, depth)) = queue.pop() {
+        if found.len() >= PROJECT_FILES {
+            break;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            if found.len() >= PROJECT_FILES {
+                break;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if is_secret(&name) {
+                continue;
+            }
+            // `DirEntry::metadata` does not follow a symlink, so a link to a
+            // folder elsewhere is neither walked nor offered as a file. What
+            // is reached through one is caught again by `is_under` below,
+            // which resolves the path before it compares.
+            let Ok(meta) = entry.metadata() else { continue };
+            let path = entry.path();
+            if meta.is_dir() {
+                if depth + 1 < PROJECT_DEPTH && !PROJECT_SKIP.contains(&name.to_lowercase().as_str()) {
+                    queue.push((path, depth + 1));
+                }
+                continue;
+            }
+            if !meta.is_file() || meta.len() == 0 || meta.len() > PROJECT_MAX_BYTES {
+                continue;
+            }
+            if !is_under(&root, &path) {
+                continue;
+            }
+            let shown = path
+                .strip_prefix(&root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let at = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            found.push((at, ChatFile { name: shown, path: path.to_string_lossy().to_string() }));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, f)| f).collect()
 }
 
 /// One line of the `@` menu.
@@ -455,6 +565,17 @@ pub struct ChatFile {
 fn is_inside(dir: &std::path::Path, path: &std::path::Path) -> bool {
     let (Ok(dir), Ok(file)) = (dir.canonicalize(), path.canonicalize()) else { return false };
     file.parent() == Some(dir.as_path())
+        && std::fs::symlink_metadata(&file).map(|m| m.is_file()).unwrap_or(false)
+}
+
+/// The same, at any depth: a project has folders, and `@` offers what is in
+/// them. Both sides are resolved first, so `..` and a symlink pointing out of
+/// the folder are gone before the comparison — the check is on where the file
+/// really is, never on how it was spelled.
+fn is_under(dir: &std::path::Path, path: &std::path::Path) -> bool {
+    let (Ok(dir), Ok(file)) = (dir.canonicalize(), path.canonicalize()) else { return false };
+    file.starts_with(&dir)
+        && file != dir
         && std::fs::symlink_metadata(&file).map(|m| m.is_file()).unwrap_or(false)
 }
 
@@ -1145,5 +1266,43 @@ mod tests {
             assert!(!is_inside(&inbox, &inbox.join("link.txt")));
         }
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_project_file_rides_along_at_any_depth_and_nothing_above_the_folder_does() {
+        let base = std::env::temp_dir().join(format!("hiwings-chat-proj-{}", std::process::id()));
+        let root = base.join("project");
+        std::fs::create_dir_all(root.join("src").join("core")).unwrap();
+        std::fs::write(root.join("README.md"), b"r").unwrap();
+        std::fs::write(root.join("src").join("core").join("tools.ts"), b"t").unwrap();
+        std::fs::write(base.join("outside.txt"), b"o").unwrap();
+
+        // Deep inside is in; one step above the folder is not, however it is
+        // spelled — this is the whole point of resolving before comparing.
+        assert!(is_under(&root, &root.join("README.md")));
+        assert!(is_under(&root, &root.join("src").join("core").join("tools.ts")));
+        assert!(!is_under(&root, &base.join("outside.txt")));
+        assert!(!is_under(&root, &root.join("..").join("outside.txt")));
+        // A folder is not a file, and the folder itself is never the answer.
+        assert!(!is_under(&root, &root.join("src")));
+        assert!(!is_under(&root, &root));
+        assert!(!is_under(&root, &root.join("missing.txt")));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_menu_never_offers_a_key_a_dotfile_or_a_certificate() {
+        // The folder was vetted by agent_scope; this is the second rule, about
+        // one file. `.env` is the one that matters and the reason the whole
+        // dot rule is here.
+        for name in [".env", ".env.local", ".git", "id_rsa", "server.pem", "client.key", "store.jks",
+                     "credentials.json", "secrets.yml", ".ENV"] {
+            assert!(is_secret(name), "{name} would have been offered");
+        }
+        for name in ["README.md", "tools.ts", "main.rs", "notes.txt", "Cargo.toml", "key-bindings.md",
+                     "monkey.png", "package.json"] {
+            assert!(!is_secret(name), "{name} is an ordinary file");
+        }
     }
 }
