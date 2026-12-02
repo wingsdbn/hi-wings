@@ -149,6 +149,23 @@ contributors who wrote that code.
   so no byte can match — and a new test keeps the half that still describes
   hi-wings: the handshake, traffic both ways, and a replay refused. Unblocking
   it immediately found five real defects, three of them listed above.
+- **The chat answers out of your own course documents (Études).** The chat has
+  no tool-use loop to hand a model a search with, so turning on Études does the
+  looking up first: the subject of the question — the Chinese terms before the
+  French words, because that is what the lectures are written in — goes to
+  StudyHub's own `cherche`, and the extracts ride under the question with the
+  day's standing, cited by document and page. A question that looks like a
+  graded test in progress (随堂练习, 测验, 考试, or a countdown) is refused
+  before any model is called at all, with revision offered instead: there is no
+  answer anywhere to leak.
+- **Your ★ cards come back twenty a day, one at a time (Études).** All 382 of
+  them are overdue, so "due today" meant every card there is, and a list of 382
+  is a list nobody starts. The Études card now asks one: the question, See,
+  then Easy, Medium or Hard. The grade goes to `studyhub.py revue`, a new
+  subcommand over the spaced-repetition maths that was already written and
+  tested there — hi-wings still never writes to that database. On a Tuesday
+  morning, while cards wait, a reminder offers the chapter's mini-quiz before
+  the 14:00 lecture.
 - **The icon keeps its wings at every size.** It was drawn to survive only
   large: the wing was nearly white and its outline grown by a fixed ratio, so
   it measured eight pixels at 512 and a third of a pixel at 32, where it
