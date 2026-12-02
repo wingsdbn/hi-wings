@@ -1890,15 +1890,58 @@ input[type="range"]::-webkit-slider-thumb {
 #island.full .chat-body {
   max-width: 792px;
   margin: 0 auto;
-  padding: 6px 16px 10px;
+  padding: 18px 24px 14px;
 }
 
 #island.full .chat-log {
-  gap: 10px;
+  gap: 14px;
+}
+
+/* The light the small island catches along its top edge, kept at full size:
+   without it the screen is a flat field and the column has no horizon. One
+   gradient, no blur, nothing animated — it costs a paint and no frames. */
+#island.full .chat-card {
+  position: relative;
+}
+
+#island.full .chat-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 190px;
+  background: radial-gradient(62% 100% at 50% 0%, rgba(255, 255, 255, 0.055), transparent 72%);
+  pointer-events: none;
+}
+
+/* Full screen is the same island, one step larger. The small panel's measure
+   is a constraint, not the taste: 12.5px exists because that panel is narrow,
+   and across a 1366px screen it reads as cramped rather than fine. */
+#island.full .bubble {
+  border-radius: 14px;
+  padding: 8px 13px;
+  font-size: 13.5px;
+}
+
+#island.full .reply {
+  font-size: 14px;
+  line-height: 21px;
+}
+
+/* Over the desktop the island is a raised object; at full size the composer
+   is the only thing that should still look lifted, so it keeps the edge and
+   the shadow while the rest of the screen stays calm. */
+#island.full .chat-bar {
+  padding: 9px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
 #island.full .chat-input {
   max-height: 144px;
+  font-size: 14px;
+  line-height: 21px;
 }
 
 /* The side panel: only in full screen, and only one of the two things at a
@@ -1926,7 +1969,8 @@ input[type="range"]::-webkit-slider-thumb {
   flex: 0 0 278px;
   min-width: 0;
   padding: 8px 12px 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.022);
   overflow: hidden;
 }
 

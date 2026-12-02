@@ -79,9 +79,49 @@ pub struct Request<'a> {
     pub timeout: Duration,
 }
 
-/// The Claude Code CLI, when it is installed.
+/// The Claude Code CLI, when it is installed — the ablest one found, not
+/// simply the first on PATH.
+///
+/// Measured on this machine, 3 December 2026, because a folder turn was
+/// refusing every write: 2.1.92 sat in `~/.local/bin` ahead of 2.1.319 under
+/// npm, and it does not understand a permission rule carrying a path. With
+/// `Write(<dir>/**)` it refuses a write **inside** the folder just as it
+/// refuses one outside — so *Travailler* could not change a single file. The
+/// newer CLI, same folder, same rule, corrected the file. One `--help` tells
+/// them apart, so the run goes to the one that can do the work.
 pub fn exe() -> Option<PathBuf> {
-    platform::cli_candidates("claude").into_iter().next()
+    static CHOSEN: OnceLock<Option<PathBuf>> = OnceLock::new();
+    CHOSEN
+        .get_or_init(|| {
+            let found = platform::cli_candidates("claude");
+            let first = found.first().cloned();
+            let able = found.into_iter().find(|path| help_of(path).contains(RULES_WITH_PATHS));
+            match (able, first) {
+                (Some(able), Some(first)) if able != first => {
+                    crate::log::line(format!(
+                        "agent: {} understands folder rules, {} does not, so the abler one answers",
+                        able.display(),
+                        first.display()
+                    ));
+                    Some(able)
+                }
+                (Some(able), _) => Some(able),
+                (None, first) => first,
+            }
+        })
+        .clone()
+}
+
+/// The flag whose presence marks a CLI new enough to take a permission rule
+/// with a path in it, which is the whole of the folder's confinement.
+const RULES_WITH_PATHS: &str = "--permission-prompt-tool";
+
+/// What one CLI's `--help` prints, or nothing if it cannot be asked.
+fn help_of(exe: &Path) -> String {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--help");
+    platform::no_console(&mut cmd);
+    cmd.output().map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default()
 }
 
 pub fn available() -> bool {
@@ -98,14 +138,7 @@ pub fn available() -> bool {
 /// A flag that is not there is simply not sent.
 pub fn supports(flag: &str) -> bool {
     static HELP: OnceLock<String> = OnceLock::new();
-    HELP.get_or_init(|| {
-        let Some(exe) = exe() else { return String::new() };
-        let mut cmd = std::process::Command::new(exe);
-        cmd.arg("--help");
-        platform::no_console(&mut cmd);
-        cmd.output().map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default()
-    })
-    .contains(flag)
+    HELP.get_or_init(|| exe().as_deref().map(help_of).unwrap_or_default()).contains(flag)
 }
 
 /// The models offered in the picker when Claude Code answers.
