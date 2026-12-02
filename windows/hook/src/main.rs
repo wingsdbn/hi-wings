@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value};
 
 mod normalize;
+mod mcp;
 mod reply;
 
 /// Budget for getting a pipe connection. Beyond this the agent wins, always.
@@ -116,6 +117,12 @@ struct Event {
 fn main() {
     if std::env::args().skip(1).any(|a| a == "--statusline") {
         statusline::run();
+    }
+    // `hiwings-hook mcp` is not a hook at all: it is the permission server a
+    // Plume turn points `--permission-prompt-tool` at (mcp.rs). It reads MCP on
+    // stdin instead of one hook payload, so it must branch off before `args()`.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        mcp::run();
     }
     let args = args();
     let mut raw = Vec::new();

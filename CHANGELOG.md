@@ -71,9 +71,9 @@ contributors who wrote that code.
   refused only at the top of a drive, where the name means something.
 
 - **And Plume may now work in that folder, if you let it.** « Ce que Plume peut
-  faire » has two rungs: *Regarder*, which finds, searches and reads, and
-  *Travailler*, which also changes a file **in that folder**. Running a command
-  is still not one of them.
+  faire » has three rungs: *Regarder*, which finds, searches and reads,
+  *Travailler*, which also changes a file **in that folder**, and *Tout
+  faire*, below.
   The design changed because of what the installed CLI actually does rather
   than what it was expected to do. `--allowedTools Write` with the folder
   passed as `--add-dir` does **not** keep a write inside the folder: a run
@@ -89,6 +89,31 @@ contributors who wrote that code.
   version does not recognise means *Regarder*: a settings file from another
   version, or edited by hand, grants the least rather than the most, which is
   the one rule that matters for a field that grants anything.
+
+- **And it can run a command, if you say yes to each one.** The third rung,
+  *Tout faire*, lets a turn run a command in that folder — and every command
+  it asks for arrives in the island as an approval card, the same one every
+  coding agent already uses, with the same queue, sound and phone link.
+  Nothing runs without a click: hi-wings closed, no answer in time, or a
+  relay that is not installed, and the command is refused. That is the
+  opposite of the rule for every other hook reply, where silence means "ask
+  in your own terminal" — here there is no terminal, so the only other
+  reading of silence would be running something nobody approved.
+  This rung exists the way it does because of two measurements, not one
+  guess. First, `--settings` **never loads hooks**, as a file or as inline
+  JSON: a witness hook placed there did not run once, while the hooks in
+  `~/.claude/settings.json` fired in the same turn. So there is no per-turn
+  hook to gate with, and the gate is `--permission-prompt-tool` instead,
+  pointed at a small MCP server inside `hiwings-hook` itself (`hiwings-hook
+  mcp`), which asks down the named pipe the relay already speaks.
+  Second, and this one overturned the obvious design: **`--tools` grants**.
+  With `Bash` named there, no permission is ever requested and the card never
+  comes — the CLI simply runs it. A gated turn therefore sends no `--tools` at
+  all and leans on `--allowedTools` for what may run unasked, with
+  `--permission-mode manual` to make the CLI ask for the rest. (Its choices
+  are `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk` and
+  `plan`; a word that is not one of them passes in silence, which is how
+  `default` wasted a measurement.)
 
 - **The bubble: what you have selected, answered where you are looking.**
   Asking about something on screen meant leaving it — copy, open the island,

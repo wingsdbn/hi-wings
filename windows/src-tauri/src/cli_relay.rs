@@ -33,6 +33,31 @@ const CHAT_TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_INLINE_TEXT: u64 = 200_000;
 
 /// The Gemini CLI policy that keeps a run off the web while it reads a file.
+/// The config that points a turn's permission prompts at `hiwings-hook mcp`,
+/// the little MCP server in the relay (hook/src/mcp.rs). Every call the rules
+/// do not grant outright then arrives in the island as an ordinary approval
+/// card — the same one every coding agent already uses.
+///
+/// None when the relay is not installed: the caller then drops a rung instead
+/// of running a turn nobody can stop.
+fn gate_config() -> Option<std::path::PathBuf> {
+    let exe = settings::hook_exe_path();
+    if !exe.exists() {
+        crate::log::line("agent: no relay installed, so no card can be shown".to_string());
+        return None;
+    }
+    let dir = settings::local_dir().join("relay");
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("plume-gate.json");
+    let config = json!({ "mcpServers": { claude_code::GATE_SERVER: {
+        "type": "stdio",
+        "command": exe,
+        "args": ["mcp"],
+    } } });
+    std::fs::write(&path, serde_json::to_vec(&config).ok()?).ok()?;
+    Some(path)
+}
+
 const NO_WEB_POLICY: &str = "[[rule]]\ntoolName = [\"google_web_search\", \"web_fetch\"]\ndecision = \"deny\"\npriority = 900\ndenyMessage = \"No web while hi-wings reads a file.\"\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -508,6 +533,12 @@ pub async fn send(
         // changes a file **in that folder**, which the rule below is what
         // actually enforces.
         let mode = crate::agent_scope::mode();
+        // « Tout faire » needs the permission server up before anything else:
+        // its whole safety is that every call it does not grant reaches the
+        // island. If that cannot be written, the rung drops to the one below —
+        // still useful, still confined — rather than running ungated.
+        let gate = (mode.asks() && looking.is_some() && !reads_file).then(gate_config).flatten();
+        let mode = if mode.asks() && gate.is_none() { crate::agent_scope::Mode::Work } else { mode };
         let tools: &[&str] = match (reads_file, looking.is_some()) {
             (true, _) => &["Read"],
             (false, true) => mode.tools(),
@@ -536,6 +567,7 @@ pub async fn send(
             prompt: &prompt,
             tools,
             allow: &allow,
+            gate: gate.as_deref(),
             read_dir,
             // Stand in the folder the user gave, so "here" means their
             // project rather than an empty folder of ours.

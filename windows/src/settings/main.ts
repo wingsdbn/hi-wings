@@ -703,10 +703,11 @@ function agentFolderSection(): HTMLElement {
   for (const [value, label] of [
     ["look", t("Look: find, search and read")],
     ["work", t("Work: and change a file in this folder")],
+    ["all", t("Do anything: and ask you before each command")],
   ]) {
     mode.append(h("option", { value, text: label }));
   }
-  mode.value = settings.agentMode === "work" ? "work" : "look";
+  mode.value = settings.agentMode === "work" || settings.agentMode === "all" ? settings.agentMode : "look";
 
   const store = async (value: string | null, rung = mode.value) => {
     try {
@@ -739,7 +740,7 @@ function agentFolderSection(): HTMLElement {
     h("h2", {}, statusDot(Boolean(settings.agentDir)), h("span", { text: t("What Plume may do") })),
     h("div", {
       class: "hint",
-      text: t("One folder Plume may work in, to answer about your own work — and change a file in it when you let it. It never runs a command. Leave the folder empty and it sees nothing but what you drop on the island."),
+      text: t("One folder Plume may work in, to answer about your own work — and change a file in it, or run a command you approve, when you let it. Leave the folder empty and it sees nothing but what you drop on the island."),
     }),
     h("div", { class: "row" }, input, saveBtn, clearBtn, dotEl),
     h("div", { class: "row" }, mode),

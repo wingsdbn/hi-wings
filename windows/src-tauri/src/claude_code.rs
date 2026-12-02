@@ -31,6 +31,11 @@ const MODELS: [(&str, &str); 3] = [
 ];
 
 /// What one run of `claude -p` is asked.
+/// The permission server `hiwings-hook mcp` registers, and its one tool:
+/// together they make the name `--permission-prompt-tool` is given.
+pub const GATE_SERVER: &str = "hiwings";
+pub const GATE_TOOL: &str = "approve";
+
 pub struct Request<'a> {
     pub model: &'a str,
     pub system: &'a str,
@@ -54,6 +59,14 @@ pub struct Request<'a> {
     /// that only reads wants.
     pub allow: &'a [String],
     /// A folder the run may read from, besides its own.
+    /// The permission server to put every call these rules do not grant to,
+    /// as the config file naming it (`hiwings-hook mcp`, in the hook crate).
+    ///
+    /// With one, the turn sends no `--tools` at all: the island is the
+    /// boundary rather than a list, which is only safe because there is
+    /// somebody there to answer. Without one the turn is sealed instead, and
+    /// anything that would ask is refused.
+    pub gate: Option<&'a Path>,
     pub read_dir: Option<&'a Path>,
     /// Where the run starts. None puts it in hi-wings's own empty relay
     /// folder, which is right for a question about nothing in particular —
@@ -135,19 +148,24 @@ fn args(request: &Request<'_>) -> Vec<OsString> {
         request.model,
         "--system-prompt",
         request.system,
-        "--tools",
     ]
     .iter()
     .map(OsString::from)
     .collect();
-    out.push(request.tools.join(",").into());
+    // `--tools` is a grant, not an inventory: a tool named there runs without
+    // ever asking. That is why a gated turn sends none — with `Bash` in the
+    // list no permission is ever requested and the card never comes.
     if !request.tools.is_empty() {
+        out.push("--tools".into());
+        out.push(request.tools.join(",").into());
+    }
+    let rules: String = if request.allow.is_empty() {
+        request.tools.join(",")
+    } else {
+        request.allow.join(",")
+    };
+    if !rules.is_empty() {
         out.push("--allowedTools".into());
-        let rules: String = if request.allow.is_empty() {
-            request.tools.join(",")
-        } else {
-            request.allow.join(",")
-        };
         out.push(rules.into());
     }
     if let Some(dir) = request.read_dir {
@@ -157,12 +175,29 @@ fn args(request: &Request<'_>) -> Vec<OsString> {
     for flag in ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"] {
         out.push(flag.into());
     }
-    // Nobody is there to answer a permission prompt: this run has no console
-    // and no host. `none` makes anything that would ask be refused instead,
-    // which is why a rule with a path is a real boundary — without it the
-    // prompt would be the boundary, and there is nobody to answer it.
-    out.push("--permission-prompts".into());
-    out.push("none".into());
+    match request.gate {
+        // Everything the rules above do not grant becomes a card in the
+        // island. `manual` is what makes the CLI ask at all; the choices are
+        // acceptEdits, auto, bypassPermissions, manual, dontAsk and plan, and
+        // a word that is not one of them passes in silence.
+        Some(config) => {
+            out.push("--mcp-config".into());
+            out.push(config.as_os_str().to_owned());
+            out.push("--permission-prompt-tool".into());
+            out.push(format!("mcp__{GATE_SERVER}__{GATE_TOOL}").into());
+            out.push("--permission-mode".into());
+            out.push("manual".into());
+        }
+        // Nobody is there to answer a permission prompt: this run has no
+        // console and no host. `none` makes anything that would ask be
+        // refused instead, which is why a rule with a path is a real
+        // boundary -- without it the prompt would be the boundary, and there
+        // is nobody to answer it.
+        None => {
+            out.push("--permission-prompts".into());
+            out.push("none".into());
+        }
+    }
     out
 }
 
@@ -224,13 +259,16 @@ mod tests {
             prompt: "hi",
             tools: &[],
             allow: &[],
+            gate: None,
             read_dir: None,
             work_dir: None,
             timeout: Duration::from_secs(1),
         };
         let a = strings(&args(&request));
-        assert_eq!(&a[..8], ["-p", "--output-format", "json", "--model", "claude-x", "--system-prompt", "sys", "--tools"]);
-        assert_eq!(a[8], "");
+        assert_eq!(&a[..7], ["-p", "--output-format", "json", "--model", "claude-x", "--system-prompt", "sys"]);
+        // No names, so no `--tools` at all: an empty list would have been a
+        // grant of nothing, which is not the same as asking for nothing.
+        assert!(!a.contains(&"--tools".to_string()));
         assert!(!a.contains(&"--allowedTools".to_string()));
         assert!(!a.contains(&"--add-dir".to_string()));
         let sources = a.iter().position(|x| x == "--setting-sources").unwrap();
@@ -242,7 +280,8 @@ mod tests {
         let inbox = PathBuf::from("/tmp/inbox");
         let request = Request { tools: &["WebSearch", "Read"], read_dir: Some(&inbox), ..request };
         let a = strings(&args(&request));
-        assert_eq!(a[8], "WebSearch,Read");
+        let named = a.iter().position(|x| x == "--tools").unwrap();
+        assert_eq!(a[named + 1], "WebSearch,Read");
         let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
         assert_eq!(a[allowed + 1], "WebSearch,Read");
         let dir = a.iter().position(|x| x == "--add-dir").unwrap();
@@ -265,14 +304,50 @@ mod tests {
             prompt: "hi",
             tools: &["Read", "Write"],
             allow: &rules,
+            gate: None,
             read_dir: None,
             work_dir: None,
             timeout: Duration::from_secs(1),
         };
         let a = strings(&args(&request));
-        assert_eq!(a[8], "Read,Write", "--tools takes bare names");
+        let named = a.iter().position(|x| x == "--tools").unwrap();
+        assert_eq!(a[named + 1], "Read,Write", "--tools takes bare names");
         let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
         assert_eq!(a[allowed + 1], "Read,Write(C:/repos/x/**)");
+    }
+
+    #[test]
+    fn a_gated_run_names_no_tool_and_sends_every_other_call_to_the_island() {
+        // Measured, and it overturned the obvious design: a tool named in
+        // `--tools` runs without ever asking, so a gated turn names none.
+        // What may run unasked is the rules, and everything else becomes a
+        // card. `manual` is what makes the CLI ask at all.
+        let rules = ["Read".to_string(), "Write(C:/repos/x/**)".to_string()];
+        let config = PathBuf::from("/tmp/plume-gate.json");
+        let request = Request {
+            model: "claude-x",
+            system: "sys",
+            prompt: "hi",
+            tools: &[],
+            allow: &rules,
+            gate: Some(&config),
+            read_dir: None,
+            work_dir: None,
+            timeout: Duration::from_secs(1),
+        };
+        let a = strings(&args(&request));
+        assert!(!a.contains(&"--tools".to_string()), "a name there would skip the card");
+        let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
+        assert_eq!(a[allowed + 1], "Read,Write(C:/repos/x/**)");
+        let cfg = a.iter().position(|x| x == "--mcp-config").unwrap();
+        assert_eq!(a[cfg + 1], "/tmp/plume-gate.json");
+        let gate = a.iter().position(|x| x == "--permission-prompt-tool").unwrap();
+        assert_eq!(a[gate + 1], "mcp__hiwings__approve");
+        let mode = a.iter().position(|x| x == "--permission-mode").unwrap();
+        assert_eq!(a[mode + 1], "manual");
+        // The sealed run's refusal would make the card pointless: there is
+        // somebody to ask now.
+        assert!(!a.contains(&"--permission-prompts".to_string()));
     }
 
     #[test]

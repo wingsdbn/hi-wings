@@ -154,12 +154,15 @@ pub enum Mode {
     Look,
     /// And change a file in the folder.
     Work,
+    /// And anything else, one card at a time in the island.
+    All,
 }
 
 impl Mode {
     pub fn of(setting: &str) -> Self {
         match setting.trim() {
             "work" => Self::Work,
+            "all" => Self::All,
             _ => Self::Look,
         }
     }
@@ -171,6 +174,11 @@ impl Mode {
         match self {
             Self::Look => LOOK,
             Self::Work => WORK,
+            // Every tool exists, and the card is the boundary instead of a
+            // list. Sending no `--tools` is what makes that possible: a tool
+            // named there is *granted*, which is why `Bash` in the list never
+            // reached the island at all.
+            Self::All => &[],
         }
     }
 
@@ -185,7 +193,13 @@ impl Mode {
     /// folder in the rule.
     pub fn rules(self, dir: &Path) -> Vec<String> {
         let inside = format!("{}/**", rule_path(dir));
-        self.tools()
+        // "Do anything" grants what "Work" grants without a card; everything
+        // past that is a question for the island, not a rule.
+        let granted: &[&str] = match self {
+            Self::Look => LOOK,
+            Self::Work | Self::All => WORK,
+        };
+        granted
             .iter()
             .map(|tool| match *tool {
                 // The two that change a file are the two tied to the folder.
@@ -203,7 +217,15 @@ impl Mode {
         match self {
             Self::Look => "looking",
             Self::Work => "working",
+            Self::All => "free to act",
         }
+    }
+
+    /// Whether a call this rung does not grant outright goes to the island
+    /// instead of being refused. Only true for the rung that has somebody to
+    /// ask: with nobody there, a question is just a slower refusal.
+    pub fn asks(self) -> bool {
+        matches!(self, Self::All)
     }
 }
 
@@ -398,6 +420,21 @@ mod tests {
             assert!(!said.is_empty());
             assert!(said.ends_with('.'), "{said:?}");
         }
+    }
+
+    #[test]
+    fn the_top_rung_names_no_tool_and_puts_the_rest_to_the_user() {
+        assert_eq!(Mode::of("all"), Mode::All);
+        // Nothing in `--tools`: a name there runs without a card, which is
+        // exactly how `Bash` in the list never reached the island.
+        assert!(Mode::All.tools().is_empty());
+        // Only this rung has somebody to ask.
+        assert!(Mode::All.asks());
+        assert!(!Mode::Work.asks() && !Mode::Look.asks());
+        // What runs unasked is what the rung below grants, folder and all.
+        let dir = Path::new(r"C:\repos\x");
+        assert_eq!(Mode::All.rules(dir), Mode::Work.rules(dir));
+        assert!(Mode::All.rules(dir).contains(&"Write(C:/repos/x/**)".to_string()));
     }
 
     #[test]
