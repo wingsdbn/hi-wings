@@ -152,6 +152,8 @@ pub struct EtudesReminders {
     /// A site whose session StudyHub can no longer use. Named for what it
     /// is about rather than "sessions", which is a word the island shows.
     pub logins: bool,
+    /// The ★ cards: Tuesday morning, before the 14:00 lecture they are about.
+    pub revision: bool,
     /// `HH:MM`. Equal (or unreadable) ends mean no quiet hours at all; an end
     /// before its start runs through midnight, which is the usual way to ask
     /// for a night's silence.
@@ -166,6 +168,7 @@ impl Default for EtudesReminders {
             labs: true,
             homework: true,
             logins: true,
+            revision: true,
             quiet_from: "22:00".into(),
             quiet_to: "07:00".into(),
         }
@@ -557,6 +560,7 @@ mod tests {
     "labs": false,
     "homework": false,
     "logins": false,
+    "revision": false,
     "quietFrom": "23:30",
     "quietTo": "06:15"
   }

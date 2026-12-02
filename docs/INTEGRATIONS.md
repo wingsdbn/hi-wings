@@ -409,6 +409,7 @@ l'heure, le cours et la salle.
 | TP réservé (si `labs.json`) : la veille à 20:00 | salle, place, heure |
 | Devoir non fait : à J-2, puis le jour J à 18:00 | cours, titre, échéance |
 | `meta.ok_<site>` différent de « 1 » | le site, et un bouton **Se reconnecter** |
+| Mardi 09:00, s'il reste des cartes ★ dues | « Mini-quiz » et le cours de 14:00 (L5) |
 
 Un rappel passe par le chemin de notification des autres intégrations — un
 événement `integration` portant `success`, `label` et `detail` — donc le son,
@@ -429,7 +430,8 @@ si son sujet est déjà derrière. Quand plusieurs moments d'un même sujet sont
 tombés, seul le dernier est dit — au réveil une heure avant l'examen, « dans
 2 h » est la nouvelle, pas « demain ».
 
-**Réglages.** Un interrupteur par type et des heures de silence
+**Réglages.** Un interrupteur par type — examens, TP, devoirs, sessions
+expirées, révision — et des heures de silence
 (Réglages → Pastilles actives → Études). Une fenêtre dont la fin précède le
 début traverse minuit (22:00 → 07:00, par défaut) ; deux bornes égales ne
 font pas de fenêtre. Pendant le silence rien ne part et rien n'est noté, donc
@@ -473,6 +475,30 @@ Un tour avec l'interrupteur levé (`chat_send`, paramètre `etudes: bool`) :
 
 Pas de StudyHub, ou base occupée : la question repart telle quelle, sans bloc
 et sans erreur affichée.
+
+**Mode révision (L5).** Les cartes ★ dues aujourd'hui, **plafonnées à 20**, en
+dur dans la requête du lecteur. Les 382 cartes sont toutes en retard — la plus
+ancienne au 13/10 — donc « dues aujourd'hui » veut dire « toutes » : vingt est
+une séance qui se termine, demain en apporte vingt autres, et le calendrier se
+rattrape tout seul à mesure que SM-2 repousse chaque carte notée. La table
+`cards` appartient à l'indexeur et non à la synchronisation : une base jamais
+indexée n'en a pas, ce qui n'est pas une erreur non plus.
+
+Dans l'île, une carte à la fois : la question, un bouton **Voir**, puis
+**Facile / Moyen / Difficile**. Une note cliquée lance
+`studyhub.py revue <id> <note>` — 3 Facile, 2 Moyen, 1 Difficile — et l'île
+passe à la suivante sans attendre la réponse. Les cartes notées dans la séance
+sont retenues côté île, parce que le lecteur rend la même liste jusqu'à la
+prochaine écriture de StudyHub.
+
+La sous-commande `revue` a été **ajoutée à studyhub.py** (répartition en fin de
+fichier) : c'est la seule écriture de tout le module, et elle passe par le
+programme de l'utilisateur. `grade` y valide ses entrées — un identifiant
+inconnu ou une note hors de 0–3 ressort sans rien faire — ce qui est le
+comportement voulu : une île en retard ne doit pas pouvoir déranger le
+calendrier. Le calcul de l'intervalle reste `next_review` (studyhub.py), écrit
+là et couvert par son auto-test. hi-wings **n'écrit jamais** dans
+`studyhub.db`.
 
 **Se reconnecter.** Le bouton lance `studyhub.py login all` avec
 l'interpréteur déjà trouvé. C'est **la seule** commande du module qui ouvre

@@ -206,6 +206,8 @@ export interface EtudesReminders {
   homework: boolean;
   /** A site whose session StudyHub can no longer use. */
   logins: boolean;
+  /** The ★ cards: Tuesday morning, before the 14:00 lecture they are about. */
+  revision: boolean;
   /** `HH:MM`. Two equal (or unreadable) ends mean no quiet hours at all. */
   quietFrom: string;
   quietTo: string;
@@ -245,7 +247,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pillColors: {},
   language: "",
   etudesReminders: {
-    exams: true, labs: true, homework: true, logins: true,
+    exams: true, labs: true, homework: true, logins: true, revision: true,
     quietFrom: "22:00", quietTo: "07:00",
   },
 };

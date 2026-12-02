@@ -452,6 +452,11 @@ export const Bridge = {
    * signs in there themselves. No password passes through hi-wings.
    */
   etudesLogin: () => call<void>("etudes_login"),
+  /**
+   * A grade clicked on a ★ card: 3 easy, 2 medium, 1 hard. StudyHub computes
+   * the next date (`studyhub.py revue`); hi-wings never writes to its database.
+   */
+  etudesReview: (card: number, grade: number) => call<void>("etudes_review", { card, grade }),
   /** The GitHub card is on screen: refetch that part if it is stale. */
   githubRefresh: (section: "pulse" | "activity") => call<void>("github_refresh", { section }),
   /** Opens the configured n8n instance in the browser. */

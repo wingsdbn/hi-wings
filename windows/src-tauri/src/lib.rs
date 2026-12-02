@@ -735,6 +735,14 @@ fn etudes_login() {
     etudes::login();
 }
 
+/// A grade clicked on a ★ card in the Études card: 3 easy, 2 medium, 1 hard.
+/// StudyHub works out the next date and writes it; hi-wings never touches its
+/// database.
+#[tauri::command]
+async fn etudes_review(card: i64, grade: i64) {
+    etudes::review(card, grade).await;
+}
+
 /// Refresh buttons in the integration cards.
 #[tauri::command]
 async fn refresh_integration(app: AppHandle, id: String) {
@@ -1018,6 +1026,7 @@ pub fn run() {
             secret_clear,
             refresh_integration,
             etudes_login,
+            etudes_review,
             github_refresh,
             open_n8n,
             open_settings_window,

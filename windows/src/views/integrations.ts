@@ -395,10 +395,68 @@ function etudesRow(colour: string, when: unknown, what: string): HTMLElement {
 }
 
 /**
+ * The ★ cards graded in this sitting. The reader runs again when StudyHub
+ * writes, which is every two hours, so without this the card just graded would
+ * stay at the top of the list and be asked again.
+ */
+const graded = new Set<number>();
+
+/** Facile / Moyen / Difficile, as `next_review` (studyhub.py) grades them. */
+const GRADES = [
+  [3, N_("Easy")],
+  [2, N_("Medium")],
+  [1, N_("Hard")],
+] as const;
+
+/**
+ * Revision, one card at a time: the question, « See », then how hard it was.
+ *
+ * A grade is sent to StudyHub (`studyhub.py revue`), which is the only thing
+ * allowed to write to its database, and the island moves on without waiting
+ * for the answer — the next card is already known.
+ */
+function reviewBlock(): HTMLElement | null {
+  const cards = arr(ETUDES, "cards");
+  if (cards.length === 0) return null; // nothing indexed, or nothing due today
+  const block = h("div", { class: "int-rows tight" });
+  let shown = false;
+
+  function draw(): void {
+    clear(block);
+    const card = cards.find((c) => !graded.has(Number(c.id)));
+    if (!card) {
+      block.append(h("div", { class: "int-empty", text: `${t("Revision")} · ${t("Done")}` }));
+      return;
+    }
+    block.append(h("div", { class: "int-empty", text: t("Revision") }));
+    block.append(h("div", { class: "int-row" }, dot(ETUDES_COLOUR, 4),
+      h("span", { class: "int-name", text: `${String(card.course ?? "")} · ${String(card.front ?? "")}` })));
+    const actions = h("div", { class: "int-actions" });
+    if (shown) {
+      block.append(h("div", { class: "int-row" }, h("span", { class: "int-name", text: String(card.back ?? "") })));
+      for (const [grade, label] of GRADES) {
+        actions.append(h("button", { class: "link-btn", text: t(label), onclick: () => {
+          graded.add(Number(card.id));
+          shown = false;
+          void Bridge.etudesReview(Number(card.id), grade);
+          draw();
+        } }));
+      }
+    } else {
+      actions.append(h("button", { class: "link-btn", text: t("See"), onclick: () => { shown = true; draw(); } }));
+    }
+    block.append(actions);
+  }
+
+  draw();
+  return block;
+}
+
+/**
  * What school is asking: the exams first, because they cannot be moved, then
  * the homework still open, then what StudyHub noticed on its last round.
  */
-function etudesCard(): HTMLElement {
+export function etudesCard(): HTMLElement {
   const deadlines = arr(ETUDES, "deadlines");
   const exams = arr(ETUDES, "exams");
   const news = arr(ETUDES, "news");
@@ -431,6 +489,8 @@ function etudesCard(): HTMLElement {
     }
     card.append(recent);
   }
+  const review = reviewBlock();
+  if (review) card.append(review);
   return card;
 }
 

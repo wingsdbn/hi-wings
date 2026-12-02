@@ -1054,7 +1054,7 @@ function etudesReminderRows(): HTMLElement[] {
   // A settings.json written before L3 has none of this.
   settings.etudesReminders = { ...DEFAULT_SETTINGS.etudesReminders, ...settings.etudesReminders };
 
-  function setKind(key: "exams" | "labs" | "homework" | "logins", on: boolean) {
+  function setKind(key: "exams" | "labs" | "homework" | "logins" | "revision", on: boolean) {
     const next = { ...settings.etudesReminders };
     next[key] = on;
     settings.etudesReminders = next;
@@ -1067,6 +1067,7 @@ function etudesReminderRows(): HTMLElement[] {
     ["labs", t("Lab sessions")],
     ["homework", t("Homework")],
     ["logins", t("Expired sessions")],
+    ["revision", t("Revision")],
   ] as const;
   for (const [key, label] of kinds) {
     switches.append(

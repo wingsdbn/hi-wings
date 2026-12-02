@@ -125,7 +125,24 @@ except Exception:
 if not isinstance(labs, list):
     labs = []
 
-print(json.dumps({'deadlines': deadlines, 'exams': exams, 'news': news,
+# The ★ cards due today, capped at twenty.
+#
+# All 382 of them are overdue — the oldest since 13/10 — so "due today" is
+# every card there is, and a list of 382 is a list nobody starts. Twenty is a
+# sitting that ends: tomorrow brings the next twenty, and the schedule catches
+# up by itself as each graded card is pushed out by SM-2.
+#
+# The table belongs to the indexer rather than the sync (kb_db, studyhub.py),
+# so a database that has never been indexed has no `cards` at all. That is not
+# an error either: it is a user with no notes yet.
+try:
+    cards = [dict(r) for r in con.execute(
+        "SELECT id, course, chapter, front, back FROM cards WHERE due <= ? ORDER BY due, id LIMIT 20",
+        (dt.date.today().isoformat(),))]
+except sqlite3.Error:
+    cards = []
+
+print(json.dumps({'deadlines': deadlines, 'exams': exams, 'news': news, 'cards': cards,
                   'stale': stale, 'lastSync': meta.get('last_sync', ''),
                   'timetable': {'weeks': weeks, 'courses': courses, 'labs': labs,
                                 'exams': [e[1] for e in dated]}}, ensure_ascii=False))
@@ -349,6 +366,11 @@ fn midnight(at: i64) -> i64 {
     at.div_euclid(1440) * 1440
 }
 
+/// Monday is 0. Day zero, 1970-01-01, was a Thursday.
+fn weekday(at: i64) -> i64 {
+    (at.div_euclid(1440) + 3).rem_euclid(7)
+}
+
 /// 20:00 the evening before that day.
 fn eve_of(at: i64) -> i64 {
     midnight(at) - 1440 + 20 * 60
@@ -413,6 +435,16 @@ fn field(row: &Value, key: &str) -> String {
 fn joined(parts: &[&str]) -> String {
     parts.iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
+
+/// `weekday()`'s Tuesday, which is the day the mini-quiz is about.
+const TUESDAY: i64 = 1;
+
+/// The course of the Tuesday 14:00 lecture. The timetable is parsed in the
+/// island (src/core/timetable.ts) and never here, so the one course this
+/// reminder names is written down rather than derived — a term that moves the
+/// lecture is a one-line edit, and a wrong guess would be a reminder about the
+/// wrong chapter.
+const QUIZ_COURSE: &str = "操作系统";
 
 /// Every reminder this data carries whose subject still lies ahead of `now`.
 /// A switch the user turned off yields none of its kind at all.
@@ -489,6 +521,23 @@ fn live(data: &Value, prefs: &EtudesReminders, now: i64) -> Vec<Reminder> {
                 });
             }
         }
+    }
+
+    // Tuesday morning: the chapter's own ★ cards, before the 14:00 lecture
+    // they belong to. Nothing is said on a Tuesday with no card due, and the
+    // subject is over at 14:00 — a reminder to revise before a lesson that has
+    // started is only noise.
+    if prefs.revision && !list(data, "cards").is_empty() && weekday(now) == TUESDAY {
+        let day = midnight(now);
+        out.push(Reminder {
+            subject: format!("quiz:{day}"),
+            key: format!("quiz:{day}"),
+            at: day + 9 * 60,
+            over: day + 14 * 60,
+            success: true,
+            label: joined(&[&t("Revision"), QUIZ_COURSE]),
+            detail: t("Mini-quiz before the 14:00 class"),
+        });
     }
 
     // An expired session has no moment and no end: it is wrong now, and stays
@@ -619,6 +668,19 @@ pub fn login() {
         .env("PYTHONIOENCODING", "utf-8")
         .stdin(std::process::Stdio::null())
         .spawn();
+}
+
+/// A grade the user clicked on a ★ card: `studyhub.py revue <id> <grade>`.
+///
+/// The spacing is SM-2's and SM-2 is StudyHub's — `next_review` is written
+/// there and covered by its own self-test — so hi-wings decides nothing about
+/// it and writes nothing to studyhub.db. It hands over a card and a grade, and
+/// a card that no longer exists or a grade outside 0–3 is dropped on
+/// StudyHub's side without a word, which is the behaviour wanted: a stale
+/// island must not be able to disturb the schedule.
+pub async fn review(card: i64, grade: i64) {
+    let (card, grade) = (card.to_string(), grade.to_string());
+    let _ = script(&["revue", &card, &grade], TIMEOUT).await;
 }
 
 // ── The chat's Études switch ─────────────────────────────────────────────────
@@ -1088,6 +1150,62 @@ mod tests {
         let mut broken = data();
         broken["exams"][0]["when"] = json!("2026年12月05日");
         assert!(live(&broken, &loud(), at("2026-12-01 09:00")).iter().all(|r| !r.key.starts_with("exam:")));
+    }
+
+    // ── Revision ─────────────────────────────────────────────────────────────
+
+    #[test]
+    fn the_reader_hands_over_at_most_twenty_cards_and_never_the_whole_backlog() {
+        // The cap is the point of the query: all 382 cards are overdue, so
+        // "due today" is every card there is.
+        assert!(READER.contains("WHERE due <= ? ORDER BY due, id LIMIT 20"));
+        if !database().is_file() || python().is_none() {
+            return;
+        }
+        let Some(data) = tauri::async_runtime::block_on(read()) else { return };
+        let cards = data["cards"].as_array().expect("cards must be a list");
+        assert!(cards.len() <= 20, "{} cards is a list nobody starts", cards.len());
+        for card in cards {
+            assert!(card["id"].as_i64().is_some(), "a card is graded by its id: {card:?}");
+            assert!(card["front"].as_str().is_some_and(|f| !f.is_empty()), "{card:?}");
+        }
+    }
+
+    #[test]
+    fn the_mini_quiz_speaks_on_tuesday_morning_and_only_while_cards_wait() {
+        // 2026-12-01 is a Tuesday; the lecture it comes before is at 14:00.
+        let mut with_cards = data();
+        with_cards["cards"] = json!([{"id": 7, "course": "操作系统", "chapter": "第3章",
+                                      "front": "银行家算法", "back": "…"}]);
+        let now = at("2026-12-01 09:00");
+        let quiz = live(&with_cards, &loud(), now)
+            .into_iter()
+            .find(|r| r.key.starts_with("quiz:"))
+            .expect("Tuesday morning, with cards due");
+        assert_eq!(quiz.at, at("2026-12-01 09:00"));
+        assert_eq!(quiz.over, at("2026-12-01 14:00"), "a reminder after the lecture is noise");
+        assert_eq!(quiz.label, "Revision · 操作系统");
+
+        // Wednesday says nothing, and neither does a Tuesday with an empty
+        // list — the cards one has already graded are not asked for again.
+        let wednesday = at("2026-12-02 09:00");
+        assert!(live(&with_cards, &loud(), wednesday).iter().all(|r| !r.key.starts_with("quiz:")));
+        assert!(live(&data(), &loud(), now).iter().all(|r| !r.key.starts_with("quiz:")));
+
+        // And the switch turns it off without touching the others.
+        let prefs = EtudesReminders { revision: false, ..loud() };
+        let all = live(&with_cards, &prefs, now);
+        assert!(all.iter().all(|r| !r.key.starts_with("quiz:")));
+        assert!(all.iter().any(|r| r.key.starts_with("exam:")), "the others still speak");
+    }
+
+    #[test]
+    fn tuesday_is_tuesday_whatever_the_hour() {
+        assert_eq!(weekday(at("2026-12-01 00:00")), TUESDAY);
+        assert_eq!(weekday(at("2026-12-01 23:59")), TUESDAY);
+        assert_eq!(weekday(at("2026-12-02 00:00")), 2, "Wednesday");
+        assert_eq!(weekday(at("2026-11-30 12:00")), 0, "Monday opens the week");
+        assert_eq!(weekday(at("2026-12-06 12:00")), 6, "and Sunday closes it");
     }
 
     // ── The chat's Études switch ─────────────────────────────────────────────
