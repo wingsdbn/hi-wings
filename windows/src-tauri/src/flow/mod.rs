@@ -477,6 +477,11 @@ pub struct FlowStatus {
     /// "ok", or why the key can't be watched here ("wayland", "no-display").
     keys: String,
     has_claude_key: bool,
+    /// Whether « OK Wings » has something that can actually answer: a Claude
+    /// key, another cloud provider's, or a model server. `has_claude_key` is
+    /// not that question — it is true on a Claude Code subscription too,
+    /// which the chat can use and a voice turn cannot (voice/mod.rs).
+    voice_brain: bool,
     mics: Vec<audio::InputDevice>,
     platform: &'static str,
     /// hi-wings started with the computer.
@@ -486,7 +491,7 @@ pub struct FlowStatus {
 }
 
 #[tauri::command]
-pub fn flow_status(flow: State<Arc<Flow>>) -> FlowStatus {
+pub fn flow_status(app: AppHandle, flow: State<Arc<Flow>>) -> FlowStatus {
     FlowStatus {
         prefs: flow.store.lock().unwrap().prefs.clone(),
         models: speech::status(),
@@ -495,6 +500,7 @@ pub fn flow_status(flow: State<Arc<Flow>>) -> FlowStatus {
             Err(why) => why.into(),
         },
         has_claude_key: cleanup::has_key(),
+        voice_brain: crate::voice::brain_ready(&app),
         mics: audio::input_devices(),
         platform: if cfg!(windows) { "windows" } else { "linux" },
         autostarted: crate::launched_at_login(),

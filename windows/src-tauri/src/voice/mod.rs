@@ -64,8 +64,14 @@ pub fn requirements_met(app: &AppHandle) -> bool {
 /// The voice follows the chat's provider, so refusing to listen because
 /// Anthropic's field is empty would lock out someone whose chat has been
 /// answering on OpenRouter — or on their own Ollama — all along.
-fn brain_ready(app: &AppHandle) -> bool {
-    if crate::secrets::present(crate::claude::KEY) || crate::claude::uses_relay() {
+///
+/// A Claude Code subscription is not one of them, and this counted it until
+/// 3 December: the chat's relay answers in text, while a voice turn needs
+/// hi-wings's own tools, which only the API can be handed (claude.rs). The
+/// voice would start listening and then fail every single turn with "API key
+/// missing". Listening is promised only where an answer can follow.
+pub fn brain_ready(app: &AppHandle) -> bool {
+    if crate::secrets::present(crate::claude::KEY) {
         return true;
     }
     if crate::openai_compat::PROVIDERS.iter().any(|p| crate::secrets::present(p.key)) {
