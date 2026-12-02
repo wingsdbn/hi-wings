@@ -619,7 +619,32 @@ pub async fn send(
     Ok(ChatReply { text, tools: reply.tools })
 }
 
+/// Every chat turn, so a failure leaves a trace. Until 3 December a turn that
+/// did not answer wrote nothing anywhere: the user saw one line on the island
+/// and the log held only the endpoint, so "it does not answer" was a question
+/// nobody could answer either. The provider's own words go in; no module ever
+/// puts a key in them.
 async fn dispatch(
+    app: &AppHandle,
+    chat: &Chat,
+    settings: &Settings,
+    query: String,
+    context: Option<ChatContext>,
+    acts: bool,
+) -> Result<ChatReply, String> {
+    let who = match settings.chat_provider.trim() {
+        "" => ANTHROPIC.to_string(),
+        named => named.to_string(),
+    };
+    let route = if cli_relay::uses_subscription(settings, &who) { "subscription" } else { "key" };
+    let out = dispatched(app, chat, settings, query, context, acts).await;
+    if let Err(why) = &out {
+        crate::log::line(format!("chat: {who} ({route}) gave no answer: {why}"));
+    }
+    out
+}
+
+async fn dispatched(
     app: &AppHandle,
     chat: &Chat,
     settings: &Settings,
