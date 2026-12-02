@@ -404,6 +404,14 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   let pendingText: string | null = null;
   /** The streamed answer as text, so an interrupted turn can keep what arrived. */
   let streamed = "";
+  /**
+   * The tool calls of the turn being answered, as they arrive. Kept because a
+   * turn Escape ends still ran them: a row taken back off the screen would say
+   * the app had not touched what it had.
+   */
+  let liveTools: ToolCall[] = [];
+  /** Their rows while they are in the log, so a stop can take them out again. */
+  let liveRows: HTMLElement[] = [];
 
   // ── The composer ────────────────────────────────────────────────────────────
 
@@ -489,6 +497,25 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     });
   });
 
+  // One tool call, the moment it finishes and while the answer is still being
+  // written. It goes in straight away rather than with the message: what the
+  // answer is touching is the one thing worth seeing before it is over, and
+  // the end of the turn is too late to interrupt. The same calls come back
+  // kept with the message, which is what every later redraw draws.
+  void onEvent<ToolCall>("chat-tool", (call) => {
+    if (!sending) return;
+    liveTools.push(call);
+    // Above the dots, or above the text being streamed: taken out and put
+    // back, so appending stays the only thing this view does to the log.
+    const below = live?.parentElement ?? dots;
+    below?.remove();
+    const row = toolRow(call);
+    liveRows.push(row);
+    log.append(row);
+    if (below) log.append(below);
+    stick();
+  });
+
   // ── Sending, and the queue behind it ────────────────────────────────────────
 
   /**
@@ -534,6 +561,8 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     const id = ++turnId;
     sending = true;
     streamed = "";
+    liveTools = [];
+    liveRows = [];
     // Sending is the reader coming back: the view follows the answer again.
     follow = resumed();
     drawModelButton();
@@ -554,7 +583,9 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     try {
       const reply = await Bridge.chatSend(query, context, MailChat.on && HOST_OS === "windows", etudesOn);
       if (stopped === id) return id; // Escape got here first: the answer is dropped
-      State.chatHistory.push({ id: nextId++, role: "assistant", content: reply.text });
+      // The rows shown live are replaced by the ones kept with the message, so
+      // they survive every later redraw of the transcript.
+      State.chatHistory.push({ id: nextId++, role: "assistant", content: reply.text, tools: reply.tools });
       State.stateOverride = null;
       Sound.play("finish");
     } catch (err) {
@@ -568,6 +599,11 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
         sending = false;
         live = null;
         pendingText = null;
+        // The rows live with the message from here on: the redraw below draws
+        // them again. An answer that failed has no message to carry them, and
+        // a row left over would hang above the next question.
+        for (const row of liveRows) row.remove();
+        liveRows = [];
         renderedCount = -1; // the finished answer replaces the streamed one
         stale = true; // ...so that one redraw, and only that one, rebuilds the log
         drawModelButton();
@@ -596,10 +632,15 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       live = null;
       shown = Math.max(0, shown - 1);
     }
+    // The rows go with it: a stop appends its message rather than rebuilding
+    // the log, so a row left behind would be drawn a second time under it.
+    for (const row of liveRows) row.remove();
+    liveRows = [];
     dots?.remove();
     dots = null;
-    State.chatHistory.push({ id: nextId++, role: "assistant", content: streamed, stopped: true });
+    State.chatHistory.push({ id: nextId++, role: "assistant", content: streamed, stopped: true, tools: liveTools });
     streamed = "";
+    liveTools = [];
     queue = [];
     drawQueue();
     State.stateOverride = null;

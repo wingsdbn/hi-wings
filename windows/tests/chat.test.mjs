@@ -191,6 +191,77 @@ test("a question typed while the model answers waits its turn, then goes", async
   assert.deepEqual(State.chatHistory.map((m) => m.content), ["first", "one", "second", "two"]);
 });
 
+// ── What the answer did ───────────────────────────────────────────────────────
+//
+// The end-to-end check: a tool call Rust runs reaches the transcript, as a row
+// that names what it touched, and is still there after the redraw at the end
+// of the turn. Every piece of this existed and was tested on its own while
+// nothing ever wrote `message.tools`, which is the failure these two cover.
+
+test("a tool call the answer made shows up as a row while it happens", async () => {
+  let finish;
+  answers.chat_send = () => new Promise((resolve) => (finish = resolve));
+  type("open Firefox");
+  press("Enter");
+  await flush();
+  view.sync();
+  assert.ok($(".typing"), "the dots are waiting at the end of the log");
+
+  emit("chat-tool", { tool: "open_app", target: "Firefox", ok: true, output: "Firefox opened" });
+  const rows = view.el.find(".tool-label").map((r) => r.textContent);
+  assert.deepEqual(rows, ["Open Firefox ✓"]);
+  assert.ok($(".typing"), "and the answer is still coming");
+  // A second call reads under the first, in the order they ran.
+  emit("chat-tool", { tool: "etudes_cherche", target: "死锁", output: "[1] 操作系统 · ChO3.pdf · 12 : …" });
+  assert.deepEqual(view.el.find(".tool-label").map((r) => r.textContent), ["Open Firefox ✓", "Searches 死锁"]);
+
+  // The finished turn rebuilds the log: the rows come back from the message,
+  // which is where they live from now on.
+  finish({
+    text: "Done.",
+    tools: [
+      { tool: "open_app", target: "Firefox", ok: true, output: "Firefox opened" },
+      { tool: "etudes_cherche", target: "死锁", output: "[1] 操作系统 · ChO3.pdf · 12 : …" },
+    ],
+  });
+  await flush();
+  view.sync();
+  const last = State.chatHistory[State.chatHistory.length - 1];
+  assert.equal(last.tools.length, 2);
+  assert.deepEqual(view.el.find(".tool-label").map((r) => r.textContent), ["Open Firefox ✓", "Searches 死锁"]);
+  assert.equal(view.el.find(".reply")[0].textContent, "Done.");
+  // The body is behind the row until it is asked for, and names what the model
+  // was handed rather than counting it.
+  assert.deepEqual(view.el.find("PRE"), []);
+  view.el.find(".tool-row")[0].fire("click");
+  assert.equal(view.el.find("PRE")[0].textContent, "Firefox opened");
+});
+
+test("a turn Escape ends keeps the rows of the tools that did run", async () => {
+  answers.chat_send = () => new Promise(() => {});
+  type("open Firefox");
+  press("Enter");
+  await flush();
+  view.sync();
+  emit("chat-tool", { tool: "open_app", target: "Firefox", ok: true, output: "Firefox opened" });
+  press("Escape");
+  view.sync();
+  const last = State.chatHistory[State.chatHistory.length - 1];
+  assert.ok(last.stopped);
+  assert.deepEqual(last.tools.map((c) => c.target), ["Firefox"]);
+  assert.deepEqual(view.el.find(".tool-label").map((r) => r.textContent), ["Open Firefox ✓"]);
+});
+
+test("an answer of prose only has no rows at all", async () => {
+  answers.chat_send = { text: "Bonjour." };
+  type("salut");
+  press("Enter");
+  await flush();
+  view.sync();
+  assert.deepEqual(view.el.find(".tool-call"), []);
+  assert.equal(State.chatHistory[1].tools, undefined);
+});
+
 test("a waiting question can be taken back out of the queue", async () => {
   answers.chat_send = () => new Promise(() => {});
   type("first");

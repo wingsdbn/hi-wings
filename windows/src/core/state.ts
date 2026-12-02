@@ -66,8 +66,9 @@ export interface ChatMessage {
   content: string;
   /**
    * Tool calls the answer made, shown as one row each above its text
-   * (core/tools.ts). Nothing fills this yet: the chat asks for prose only
-   * (src-tauri/src/chat.rs), so it is the seam a provider that acts plugs into.
+   * (core/tools.ts). Filled by the chat's tool loop (src-tauri/src/chat.rs),
+   * which sends each call again with the finished message so that the rows
+   * shown live survive every later redraw of the transcript.
    */
   tools?: ToolCall[];
   /**

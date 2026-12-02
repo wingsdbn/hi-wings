@@ -46,6 +46,18 @@ export const TOOL_LABELS: Record<string, string> = {
   MultiEdit: N_("Edits"),
   NotebookEdit: N_("Notebook"),
   PowerShell: N_("Runs"),
+  // hi-wings's own tools, the ones the chat and the voice act with
+  // (src-tauri/src/voice/mod.rs, src-tauri/src/etudes.rs). Each verb reuses a
+  // word the app is already translated into: the row has to read in all 14
+  // languages the day the tool ships, not the day a new string is translated.
+  pills: N_("Active pills"),
+  music: N_("Play"),
+  service_info: N_("Reads"),
+  open_app: N_("Open"),
+  prepare_email: N_("New email"),
+  etudes_bilan: N_("Today"),
+  etudes_cherche: N_("Searches"),
+  etudes_texte: N_("Reads"),
   // Antigravity's tools (#298).
   run_command: N_("Runs"),
   view_file: N_("Reads"),
