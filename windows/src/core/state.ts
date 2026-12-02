@@ -189,6 +189,26 @@ export interface Settings {
    * Rust checks it again on every turn (agent_scope.rs).
    */
   agentDir?: string | null;
+  /**
+   * Settings → Active pills → Études: a switch per kind of reminder, and the
+   * hours in which none of them speaks. Rust decides and raises them
+   * (etudes.rs); this only carries the switches to the settings window.
+   */
+  etudesReminders: EtudesReminders;
+}
+
+export interface EtudesReminders {
+  /** An exam: the evening before at 20:00, then two hours before it starts. */
+  exams: boolean;
+  /** A booked lab session: the evening before at 20:00. */
+  labs: boolean;
+  /** Homework still open: two days out, and at 18:00 on the day it is due. */
+  homework: boolean;
+  /** A site whose session StudyHub can no longer use. */
+  logins: boolean;
+  /** `HH:MM`. Two equal (or unreadable) ends mean no quiet hours at all. */
+  quietFrom: string;
+  quietTo: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -224,6 +244,10 @@ export const DEFAULT_SETTINGS: Settings = {
   plumeOutfit: DEFAULT_OUTFIT,
   pillColors: {},
   language: "",
+  etudesReminders: {
+    exams: true, labs: true, homework: true, logins: true,
+    quietFrom: "22:00", quietTo: "07:00",
+  },
 };
 
 type Listener = () => void;

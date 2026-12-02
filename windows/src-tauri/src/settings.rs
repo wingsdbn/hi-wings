@@ -132,6 +132,44 @@ pub struct Settings {
     /// (agy_approvals.rs). Off by default; owned by the Rust side like `phone_link`, so
     /// what a webview sends back is ignored. The Mac's key is the same.
     pub agy_approvals_enabled: bool,
+    /// Settings → Active pills → Études: which reminders may speak, and the
+    /// hours in which none of them may (etudes.rs). One nested value rather
+    /// than six keys: the whole of the Études reminders is one line of
+    /// settings.json, and adding a seventh switch later costs nothing here.
+    pub etudes_reminders: EtudesReminders,
+}
+
+/// A switch per kind of reminder, and the quiet hours they all obey.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EtudesReminders {
+    /// An exam: the evening before at 20:00, then two hours before it starts.
+    pub exams: bool,
+    /// A booked lab session: the evening before at 20:00.
+    pub labs: bool,
+    /// Homework still open: two days before, and at 18:00 on the day it is due.
+    pub homework: bool,
+    /// A site whose session StudyHub can no longer use. Named for what it
+    /// is about rather than "sessions", which is a word the island shows.
+    pub logins: bool,
+    /// `HH:MM`. Equal (or unreadable) ends mean no quiet hours at all; an end
+    /// before its start runs through midnight, which is the usual way to ask
+    /// for a night's silence.
+    pub quiet_from: String,
+    pub quiet_to: String,
+}
+
+impl Default for EtudesReminders {
+    fn default() -> Self {
+        Self {
+            exams: true,
+            labs: true,
+            homework: true,
+            logins: true,
+            quiet_from: "22:00".into(),
+            quiet_to: "07:00".into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -207,6 +245,7 @@ impl Default for Settings {
             show_clock: false,
             closed_island: "plume".into(),
             agy_approvals_enabled: false,
+            etudes_reminders: EtudesReminders::default(),
         }
     }
 }
@@ -512,7 +551,15 @@ mod tests {
   "phoneRelayUrl": "wss://relay.example.workers.dev",
   "showClock": true,
   "closedIsland": "music",
-  "agyApprovalsEnabled": true
+  "agyApprovalsEnabled": true,
+  "etudesReminders": {
+    "exams": false,
+    "labs": false,
+    "homework": false,
+    "logins": false,
+    "quietFrom": "23:30",
+    "quietTo": "06:15"
+  }
 }"##;
 
     fn custom() -> Value {
@@ -1039,6 +1086,7 @@ mod tests {
                 "showClock",
                 "closedIsland",
                 "agyApprovalsEnabled",
+                "etudesReminders",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);

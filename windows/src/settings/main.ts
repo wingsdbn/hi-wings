@@ -1045,6 +1045,60 @@ function declaredChanged() {
   void save();
 }
 
+/**
+ * Études → reminders: which kinds may speak, and the hours in which none of
+ * them may. Rust decides when each one is due and raises it (etudes.rs); these
+ * two rows only write the switches down.
+ */
+function etudesReminderRows(): HTMLElement[] {
+  // A settings.json written before L3 has none of this.
+  settings.etudesReminders = { ...DEFAULT_SETTINGS.etudesReminders, ...settings.etudesReminders };
+
+  function setKind(key: "exams" | "labs" | "homework" | "logins", on: boolean) {
+    const next = { ...settings.etudesReminders };
+    next[key] = on;
+    settings.etudesReminders = next;
+    void save();
+  }
+
+  const switches = h("div", { style: "display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center" });
+  const kinds = [
+    ["exams", t("Exams")],
+    ["labs", t("Lab sessions")],
+    ["homework", t("Homework")],
+    ["logins", t("Expired sessions")],
+  ] as const;
+  for (const [key, label] of kinds) {
+    switches.append(
+      h("div", { style: "display:flex;align-items:center;gap:6px" },
+        toggle(settings.etudesReminders[key], (on) => setKind(key, on)),
+        h("span", { class: "hint", text: label }),
+      ),
+    );
+  }
+
+  // <input type="time"> speaks the user's locale and their 12- or 24-hour
+  // clock on its own, which no hand-made picker would.
+  function quiet(key: "quietFrom" | "quietTo"): HTMLElement {
+    const input = h("input", { type: "time", value: settings.etudesReminders[key] }) as HTMLInputElement;
+    input.addEventListener("change", () => {
+      const next = { ...settings.etudesReminders };
+      next[key] = input.value;
+      settings.etudesReminders = next;
+      void save();
+    });
+    return input;
+  }
+
+  return [
+    h("div", { class: "row" }, h("label", { style: "min-width:104px", text: t("Reminders") }), switches),
+    h("div", { class: "row" },
+      h("label", { style: "min-width:104px", text: t("Quiet hours") }),
+      quiet("quietFrom"), quiet("quietTo"),
+    ),
+  ];
+}
+
 function integrationsSection(present: Record<string, boolean>): HTMLElement {
   const note = h("div", { class: "hint" });
   const list = h("div", { style: "display:flex;flex-direction:column;gap:14px" });
@@ -1103,6 +1157,7 @@ function integrationsSection(present: Record<string, boolean>): HTMLElement {
     }
 
     if (def.hint) rows.append(h("div", { class: "hint", text: t(def.hint) }));
+    if (def.id === "integration_etudes") rows.append(...etudesReminderRows());
     if (def.id === "integration_spotify") {
       // As on the Mac's row: said only when there is no Spotify to launch.
       const hint = h("div", { class: "hint", style: "padding-top:5px" });

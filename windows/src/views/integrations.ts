@@ -413,6 +413,16 @@ function etudesCard(): HTMLElement {
     rows.append(etudesRow(ETUDES_COLOUR, task.due, `${String(task.course ?? "")} · ${String(task.title ?? "")}`));
   }
   const card = h("div", { class: "int-card" }, header(ETUDES_COLOUR, "Études", t("Schedule")), rows);
+  // A site whose cookie has lapsed stops StudyHub's two-hourly round in
+  // silence. Only the user can put that right: the button hands over to
+  // StudyHub, which opens Edge and lets them sign in themselves.
+  const value = get(ETUDES).stale;
+  const stale = (Array.isArray(value) ? value : []).filter((site): site is string => typeof site === "string");
+  if (stale.length > 0) {
+    rows.append(etudesRow(EXAM_COLOUR, null, `${t("Session expired")} · ${stale.join(", ")}`));
+    card.append(h("div", { class: "int-actions" },
+      h("button", { class: "link-btn", text: t("Sign in again"), onclick: () => void Bridge.etudesLogin() })));
+  }
   if (news.length > 0) {
     const recent = h("div", { class: "int-rows tight" }, h("div", { class: "int-empty", text: t("Recently") }));
     for (const item of news.slice(0, 5)) {

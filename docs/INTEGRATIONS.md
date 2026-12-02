@@ -400,10 +400,54 @@ absence est le cas normal et ne dit rien.
 Le panneau « Aujourd'hui » montre ce qui reste de la journée, cours compris :
 l'heure, le cours et la salle.
 
+**Rappels (L3).** Calculés à partir de ce que le lecteur rend déjà, dans
+`src-tauri/src/etudes.rs` :
+
+| Quand | Ce qui est dit |
+|---|---|
+| Examen : la veille à 20:00, puis 2 h avant le début | cours, heure, salle |
+| TP réservé (si `labs.json`) : la veille à 20:00 | salle, place, heure |
+| Devoir non fait : à J-2, puis le jour J à 18:00 | cours, titre, échéance |
+| `meta.ok_<site>` différent de « 1 » | le site, et un bouton **Se reconnecter** |
+
+Un rappel passe par le chemin de notification des autres intégrations — un
+événement `integration` portant `success`, `label` et `detail` — donc le son,
+la pastille et l'effacement au bout de 60 s sont ceux de toujours. Une session
+expirée part en `success: false` : c'est une anomalie, pas une échéance qui
+approche.
+
+**Dit une fois.** Ce qui a été dit est noté dans le dossier de hi-wings
+(`%APPDATA%\hi-wings\etudes-said.json`), **jamais** dans `studyhub.db` — pas
+même dans sa table `notified`, qui appartient à StudyHub. La note est réduite
+à chaque tour à ce qui existe encore : un examen passé, un devoir fait, un site
+qui remarche emportent leur ligne.
+
+**Machine éteinte.** La décision est « ce moment est passé et son sujet est
+encore devant », jamais « c'est ce moment-là maintenant » : un rappel dont
+l'heure est tombée pendant que le PC dormait est dit une fois au réveil, sauf
+si son sujet est déjà derrière. Quand plusieurs moments d'un même sujet sont
+tombés, seul le dernier est dit — au réveil une heure avant l'examen, « dans
+2 h » est la nouvelle, pas « demain ».
+
+**Réglages.** Un interrupteur par type et des heures de silence
+(Réglages → Pastilles actives → Études). Une fenêtre dont la fin précède le
+début traverse minuit (22:00 → 07:00, par défaut) ; deux bornes égales ne
+font pas de fenêtre. Pendant le silence rien ne part et rien n'est noté, donc
+un rappel tombé la nuit est dit au premier tour après la fin du silence.
+
+**Se reconnecter.** Le bouton lance `studyhub.py login all` avec
+l'interpréteur déjà trouvé. C'est **la seule** commande du module qui ouvre
+volontairement une fenêtre : StudyHub ouvre Edge et l'utilisateur s'y connecte
+lui-même. hi-wings ne saisit, ne lit ni ne garde aucun mot de passe.
+
 **Repos.** La pastille regarde toutes les 15 minutes, mais ne lance
 l'interpréteur que si la date de modification de la base ou de son journal
 d'écriture a bougé. Une synchronisation toutes les 2 heures contre un regard
-tous les quarts d'heure : la plupart des tours ne coûtent rien.
+tous les quarts d'heure : la plupart des tours ne coûtent rien. Aucune
+minuterie n'a été ajoutée pour les rappels : c'est la lecture qu'un tour
+tranquille saute, pas la réflexion — la dernière réponse du lecteur est gardée
+en mémoire et les rappels sont pesés à chaque tour, parce qu'une échéance
+arrive avec le temps qui passe et non avec une écriture.
 
 **Silence.** Pas de StudyHub, pas d'interpréteur, base occupée par une
 synchronisation : la carte garde ce qu'elle avait et l'île ne dit rien. Aucun

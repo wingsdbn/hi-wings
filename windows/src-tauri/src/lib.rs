@@ -711,6 +711,13 @@ fn open_n8n() {
     }
 }
 
+/// The Études card's « Sign in again »: StudyHub opens Edge and the user signs
+/// in there themselves. hi-wings never sees a password.
+#[tauri::command]
+fn etudes_login() {
+    etudes::login();
+}
+
 /// Refresh buttons in the integration cards.
 #[tauri::command]
 async fn refresh_integration(app: AppHandle, id: String) {
@@ -993,6 +1000,7 @@ pub fn run() {
             secret_set,
             secret_clear,
             refresh_integration,
+            etudes_login,
             github_refresh,
             open_n8n,
             open_settings_window,

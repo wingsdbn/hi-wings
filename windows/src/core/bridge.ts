@@ -447,6 +447,11 @@ export const Bridge = {
 
   // ── Integrations ──────────────────────────────────────────────────────────
   refreshIntegration: (id: string) => call<void>("refresh_integration", { id }),
+  /**
+   * The Études card's « Sign in again »: StudyHub opens Edge and the user
+   * signs in there themselves. No password passes through hi-wings.
+   */
+  etudesLogin: () => call<void>("etudes_login"),
   /** The GitHub card is on screen: refetch that part if it is stale. */
   githubRefresh: (section: "pulse" | "activity") => call<void>("github_refresh", { section }),
   /** Opens the configured n8n instance in the browser. */
