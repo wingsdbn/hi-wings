@@ -617,7 +617,20 @@ mod tests {
         if !database().is_file() || python().is_none() {
             return;
         }
-        let data = tauri::async_runtime::block_on(read()).expect("StudyHub is here, so the read must work");
+        // StudyHub syncs every two hours and holds the database while it does.
+        // The reader is built to give up rather than hang, so a run that lands
+        // on a sync gets nothing back — and a test that demanded an answer
+        // would fail twelve times a day for no fault of the code. Three tries,
+        // then leave it be: the next run catches what this one missed.
+        let mut answer = None;
+        for _ in 0..3 {
+            answer = tauri::async_runtime::block_on(read());
+            if answer.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        let Some(data) = answer else { return };
         for key in ["deadlines", "exams", "news", "stale"] {
             assert!(data.get(key).and_then(Value::as_array).is_some(), "{key} must be a list");
         }

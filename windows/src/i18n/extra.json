@@ -1771,6 +1771,36 @@
       "ko": "시험",
       "ja": "試験"
     },
+    "Exams": {
+      "zh-Hans": "考试",
+      "hi": "परीक्षाएँ",
+      "es": "Exámenes",
+      "ar": "الامتحانات",
+      "fr": "Examens",
+      "bn": "পরীক্ষা",
+      "pt-BR": "Provas",
+      "ru": "Экзамены",
+      "id": "Ujian",
+      "de": "Prüfungen",
+      "tr": "Sınavlar",
+      "ko": "시험",
+      "ja": "試験"
+    },
+    "Expired sessions": {
+      "zh-Hans": "会话过期",
+      "hi": "सत्र समाप्ति",
+      "es": "Sesiones caducadas",
+      "ar": "انتهاء الجلسات",
+      "fr": "Sessions expirées",
+      "bn": "সেশন মেয়াদোত্তীর্ণ",
+      "pt-BR": "Sessões expiradas",
+      "ru": "Истёкшие сеансы",
+      "id": "Sesi kedaluwarsa",
+      "de": "Abgelaufene Sitzungen",
+      "tr": "Süresi dolan oturumlar",
+      "ko": "세션 만료",
+      "ja": "セッション期限切れ"
+    },
     "Facts it wrote down itself as you talked, newest first. Remove any that are wrong: it will not use them again.": {
       "fr": "Les faits qu'il a notés lui-même au fil des conversations, le plus récent d'abord. Retire ceux qui sont faux : il ne s'en servira plus.",
       "es": "Datos que anotó por sí mismo mientras hablabais, el más reciente primero. Quita los que estén mal: dejará de usarlos.",
@@ -2115,6 +2145,21 @@
       "tr": "Dikte etmek için tuşları birlikte basılı tutun. Basılı tutarken harfi öndeki uygulamaya gitmez.",
       "ko": "키를 함께 누르고 있으면 받아쓰기가 됩니다. 누르고 있는 동안 해당 글자는 앞에 있는 앱으로 전달되지 않습니다.",
       "ja": "キーを一緒に押し続けると音声入力できます。押している間、その文字は手前のアプリに届きません。"
+    },
+    "Homework": {
+      "zh-Hans": "作业",
+      "hi": "होमवर्क",
+      "es": "Tareas",
+      "ar": "الواجبات",
+      "fr": "Devoirs",
+      "bn": "হোমওয়ার্ক",
+      "pt-BR": "Trabalhos",
+      "ru": "Домашние задания",
+      "id": "Tugas",
+      "de": "Hausaufgaben",
+      "tr": "Ödevler",
+      "ko": "과제",
+      "ja": "課題"
     },
     "If Windows asks about the firewall, allow hi-wings on private networks. The phone and this computer must be on the same Wi-Fi.": {
       "zh-Hans": "如果 Windows 询问防火墙，请允许 hi-wings 在专用网络上通信。手机和这台电脑必须连接同一个 Wi-Fi。",
@@ -2550,6 +2595,36 @@
       "tr": "Anahtar {store} içinde kaydedildi.",
       "ko": "{store}에 키를 저장했어요.",
       "ja": "キーを {store} に保存しました。"
+    },
+    "Lab": {
+      "zh-Hans": "实验课",
+      "hi": "लैब",
+      "es": "Laboratorio",
+      "ar": "مختبر",
+      "fr": "TP",
+      "bn": "ল্যাব",
+      "pt-BR": "Laboratório",
+      "ru": "Лаб.",
+      "id": "Praktikum",
+      "de": "Praktikum",
+      "tr": "Lab",
+      "ko": "실습",
+      "ja": "実習"
+    },
+    "Lab sessions": {
+      "zh-Hans": "实验课",
+      "hi": "लैब सत्र",
+      "es": "Prácticas de laboratorio",
+      "ar": "جلسات المختبر",
+      "fr": "Séances de TP",
+      "bn": "ল্যাব সেশন",
+      "pt-BR": "Aulas de laboratório",
+      "ru": "Лабораторные занятия",
+      "id": "Sesi praktikum",
+      "de": "Praktika",
+      "tr": "Laboratuvar dersleri",
+      "ko": "실습 수업",
+      "ja": "実習"
     },
     "Later — keep it waiting": {
       "zh-Hans": "稍后 — 让它等着",
@@ -4096,6 +4171,21 @@
       "ko": "질문",
       "ja": "質問"
     },
+    "Quiet hours": {
+      "zh-Hans": "免打扰时段",
+      "hi": "शांत घंटे",
+      "es": "Horas de silencio",
+      "ar": "ساعات الهدوء",
+      "fr": "Heures de silence",
+      "bn": "নীরব সময়",
+      "pt-BR": "Horário silencioso",
+      "ru": "Тихие часы",
+      "id": "Jam tenang",
+      "de": "Ruhezeiten",
+      "tr": "Sessiz saatler",
+      "ko": "방해 금지 시간",
+      "ja": "サイレント時間"
+    },
     "Reach this computer from your phone on mobile data or another network, through a relay you deployed yourself. Everything is encrypted end to end: the relay only forwards data it cannot read. Off by default.": {
       "zh-Hans": "通过你自己部署的中继,让手机在移动数据或其他网络下也能连接此电脑。所有内容均为端到端加密:中继只转发它无法读取的数据。默认关闭。",
       "hi": "अपने खुद के तैनात किए रिले के ज़रिए, मोबाइल डेटा या किसी दूसरे नेटवर्क पर अपने फ़ोन से इस कंप्यूटर तक पहुँचें। सब कुछ एंड-टू-एंड एन्क्रिप्टेड है: रिले केवल वह डेटा आगे भेजता है जिसे वह पढ़ नहीं सकता। डिफ़ॉल्ट रूप से बंद।",
@@ -4230,6 +4320,21 @@
       "tr": "Aktarıcı adresi",
       "ko": "릴레이 주소",
       "ja": "リレーのアドレス"
+    },
+    "Reminders": {
+      "zh-Hans": "提醒",
+      "hi": "रिमाइंडर",
+      "es": "Recordatorios",
+      "ar": "التذكيرات",
+      "fr": "Rappels",
+      "bn": "রিমাইন্ডার",
+      "pt-BR": "Lembretes",
+      "ru": "Напоминания",
+      "id": "Pengingat",
+      "de": "Erinnerungen",
+      "tr": "Hatırlatıcılar",
+      "ko": "알림",
+      "ja": "リマインダー"
     },
     "Reply…  (Shift+Enter: new line)": {
       "zh-Hans": "回复…（Shift+Enter：换行）",
@@ -4606,6 +4711,21 @@
       "ko": "최근 단계(아일랜드에 보이는 그대로라 명령이 들어갈 수 있어요), 마지막 줄, 프로젝트 폴더 이름, 색상을 보내요. 경로는 절대 안 보내요.",
       "ja": "直近のステップ（アイランドの表示と同じなので、コマンドを含むことがあります）、最終行、プロジェクトのフォルダ名、色を送ります。パスは送りません。"
     },
+    "Session expired": {
+      "zh-Hans": "会话已过期",
+      "hi": "सत्र समाप्त हो गया",
+      "es": "Sesión caducada",
+      "ar": "انتهت الجلسة",
+      "fr": "Session expirée",
+      "bn": "সেশনের মেয়াদ শেষ",
+      "pt-BR": "Sessão expirada",
+      "ru": "Сеанс истёк",
+      "id": "Sesi berakhir",
+      "de": "Sitzung abgelaufen",
+      "tr": "Oturum süresi doldu",
+      "ko": "세션 만료",
+      "ja": "セッションの期限切れ"
+    },
     "Sessions — approvals stay in the agent": {
       "zh-Hans": "会话 — 审批仍在代理中进行",
       "hi": "सत्र — अनुमतियाँ एजेंट में ही रहती हैं",
@@ -4815,6 +4935,21 @@
       "tr": "Codex plan kullanımını (haftalık sınır ve kalan ücretsiz sıfırlama hakları) adanın başlığında gösterir. Araç göründüğünde hi-wings, Codex CLI'a (codex app-server) sorgu gönderir; hiçbir şey kurulmaz. Codex'te ChatGPT ile oturum açılmış olmalı.",
       "ko": "아일랜드 상단에 Codex 요금제 사용량(주간 한도와 남은 무료 초기화 횟수)을 보여 줘요. 모찌가 보일 때 hi-wings가 Codex CLI(codex app-server)에 물어볼 뿐, 아무것도 설치하지 않아요. Codex는 ChatGPT로 로그인돼 있어야 해요.",
       "ja": "Codex プランの使用状況（週の上限と残りの無料リセット）をアイランドのヘッダーに表示します。ピルが表示されるとき hi-wings が Codex CLI（codex app-server）に問い合わせます。何もインストールされません。Codex は ChatGPT でサインインしている必要があります。"
+    },
+    "Sign in again": {
+      "zh-Hans": "重新登录",
+      "hi": "फिर से साइन इन करें",
+      "es": "Volver a iniciar sesión",
+      "ar": "سجّل الدخول مرة أخرى",
+      "fr": "Se reconnecter",
+      "bn": "আবার সাইন ইন করুন",
+      "pt-BR": "Entrar novamente",
+      "ru": "Войти снова",
+      "id": "Masuk lagi",
+      "de": "Erneut anmelden",
+      "tr": "Yeniden oturum aç",
+      "ko": "다시 로그인",
+      "ja": "再ログイン"
     },
     "Space": {
       "zh-Hans": "空格",
