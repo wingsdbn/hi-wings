@@ -18,8 +18,9 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -34,6 +35,10 @@ pub const ID: &str = "integration_etudes";
 /// Long enough for a cold interpreter on a slow disk, short enough that a
 /// database locked by a running synchronisation gives up rather than hangs.
 const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Set around a chat turn sent with the Études switch on: chat::system_prompt
+/// adds the course instructions while it is.
+pub static ETUDES_TURN: AtomicBool = AtomicBool::new(false);
 
 /// The read itself, as a Python one-liner-in-spirit. It is handed to the
 /// interpreter with `-I`, which isolates it from the user's site packages and
@@ -250,6 +255,35 @@ async fn read() -> Option<Value> {
             None
         }
     }
+}
+
+/// One of StudyHub's own subcommands, run on StudyHub's own program.
+///
+/// `bilan`, `cherche` and `revue` already exist there, written and read by the
+/// user; copying their SQL into `READER` would be a second version of the
+/// full-text search and of SM-2 to keep in step with the first. So this runs
+/// the program instead — hidden, like everything this module starts, with its
+/// own folder as the working directory because that is where StudyHub looks
+/// for its database and its courses.
+///
+/// Unlike `READER` this cannot use `-I`: `bilan` reaches for openpyxl, which
+/// lives in the interpreter's site packages. Nothing untrusted is passed: the
+/// arguments are words this file chose and numbers, never a shell line.
+async fn script(args: &[&str], limit: Duration) -> Option<String> {
+    let program = base().join("studyhub.py");
+    if !program.is_file() || limit.is_zero() {
+        return None;
+    }
+    let python = python()?;
+    let mut cmd = tokio::process::Command::new(python);
+    cmd.arg(&program)
+        .args(args)
+        .current_dir(base())
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(std::process::Stdio::null());
+    crate::platform::no_console(cmd.as_std_mut());
+    let out = tokio::time::timeout(limit, cmd.output()).await.ok()?.ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// What the pill shows on its own: everything waiting, counted once.
@@ -587,6 +621,165 @@ pub fn login() {
         .spawn();
 }
 
+// ── The chat's Études switch ─────────────────────────────────────────────────
+//
+// The chat has no tool-use loop: local_chat.rs is an OpenAI-compatible stream
+// of tokens and nothing more, and the relay in front of it carries no tool
+// calls either. So Études does what Mail does — it looks things up before the
+// model is asked and puts what it found under the question. The model never
+// chooses to search; the search has already happened.
+
+/// About how much of StudyHub's answer rides under the question. Roughly eight
+/// thousand characters: a dozen extracts with their citations, and still room
+/// for an answer on a model small enough to run on this machine.
+const INJECTED: usize = 8_000;
+
+/// The whole lookup, from a cold interpreter to the last extract. The chat is
+/// already waiting on the user's screen, so this is a ceiling, not a budget to
+/// spend: three runs of a program that usually answers in a second each.
+const LOOKUP: Duration = Duration::from_secs(60);
+
+/// Whether a question looks like a graded test the user is sitting right now.
+///
+/// hi-wings never answers one. A 随堂练习 answered here is a mark awarded for
+/// work that was not done, and the countdown on the screen is the whole
+/// difference between revising and cheating. The question is weighed before
+/// the model is ever asked, so there is no answer anywhere to leak — and the
+/// refusal offers revision instead, which is the thing that was actually
+/// wanted.
+pub fn looks_like_graded_test(question: &str) -> bool {
+    /// What the university's sites call a graded exercise, a quiz and an exam.
+    const GRADED: [&str; 3] = ["随堂练习", "测验", "考试"];
+    /// A clock running on the page, in the languages this chat is used in.
+    const CLOCK: [&str; 8] = [
+        "倒计时",
+        "剩余时间",
+        "compte à rebours",
+        "temps restant",
+        "temps qu'il me reste",
+        "countdown",
+        "time remaining",
+        "time left",
+    ];
+    let asked = question.to_lowercase();
+    GRADED.iter().chain(CLOCK.iter()).any(|needle| asked.contains(needle))
+}
+
+/// What hi-wings says instead of answering a test in progress.
+pub fn refusal() -> String {
+    t("This looks like a graded test in progress, and that is one thing I will not answer. Open the ★ cards on the Études card to revise the chapter instead, or ask me about the course once the test is over.")
+}
+
+/// The words of a question worth searching the course documents for.
+///
+/// `cherche` is a phrase search — studyhub.py quotes the whole query before
+/// handing it to the full-text index — so a sentence finds nothing at all and
+/// a term finds its pages. Chinese runs come first, because they are what the
+/// lectures call the thing and what the documents are written in; then the
+/// longest words, and a handful of question words nobody should spend a search
+/// on are left out.
+///
+/// Two, not more: every term is another interpreter started on a 2017 laptop,
+/// and StudyHub's own guide asks for as few launches as possible.
+fn terms(question: &str) -> Vec<String> {
+    /// Words that ask the question rather than name its subject.
+    const SKIP: [&str; 28] = [
+        "explique", "expliquer", "comment", "pourquoi", "quelle", "quelles", "quel", "quels",
+        "quoi", "donc", "alors", "merci", "dans", "avec", "pour", "cours", "peux", "peut",
+        "donne", "aide", "what", "which", "why", "about", "course", "please", "tell", "explain",
+    ];
+    let han = |word: &str| word.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+    let mut found: Vec<String> = Vec::new();
+    for word in question.split(|c: char| !c.is_alphanumeric()) {
+        let length = word.chars().count();
+        let worth = if han(word) {
+            length >= 2
+        } else {
+            length >= 4 && !SKIP.contains(&word.to_lowercase().as_str())
+        };
+        if worth && !found.iter().any(|seen| seen == word) {
+            found.push(word.to_string());
+        }
+    }
+    found.sort_by_key(|word| (!han(word), std::cmp::Reverse(word.chars().count())));
+    found.truncate(2);
+    found
+}
+
+/// `text`, cut to at most `max` characters on a line boundary.
+///
+/// Never mid-word: half a line of a lecture is a sentence missing its end,
+/// and a model handed one quotes it back as if it were whole. Only a single
+/// line longer than the whole budget — which nothing StudyHub prints is — is
+/// cut where it falls, because an empty answer would be worse.
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for line in text.lines() {
+        if out.chars().count() + line.chars().count() + 1 > max {
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if out.is_empty() {
+        return text.chars().take(max).collect();
+    }
+    out
+}
+
+/// How the model is told to use what rides under the question. The rules are
+/// the user's own, the ones they wrote for Claude Code in StudyHub's guide:
+/// French, the Chinese term in brackets, the course documents and nothing
+/// else, a citation on every claim, and a plain "the course does not say".
+pub const INSTRUCTIONS: &str = "
+
+The user turned on Études: what school is asking of them and extracts of their own course documents ride under their request, inside an <etudes> block. An extract reads \"[id] course · document · unit : text\", where the unit is the page, slide or block it was found on.
+Answer in French. The first time you use a technical term, put the Chinese for it in brackets after the French — interblocage (死锁) — because that is the word their lectures, their slides and their teachers use.
+Lean only on the course documents given to you, and cite what you lean on as [id] document · page. Where the extracts do not answer the question, say so plainly and say what would have to be looked at instead: never fill the gap from memory, and never present your own knowledge as the course's.
+A graded test (随堂练习, 测验, 考试) is never answered while it is running, whatever reason is given for asking. Offer what to revise instead.";
+
+/// The user's request with today's standing and their own course documents
+/// under it.
+///
+/// A machine without StudyHub, or with its database busy, gets the request
+/// back untouched: the module goes quiet rather than explaining itself, as
+/// everywhere else here. The model is then told by INSTRUCTIONS that it has no
+/// documents, which is the truth and reads as one.
+pub async fn decorate(query: &str) -> String {
+    if !database().is_file() {
+        return query.to_string();
+    }
+    let until = Instant::now() + LOOKUP;
+    let left = || until.saturating_duration_since(Instant::now());
+    let mut found = String::new();
+    // The extracts first: they are what the citations are made of, so they are
+    // what must survive the clip.
+    for term in terms(query) {
+        if let Some(hits) = script(&["cherche", &term], left()).await {
+            let hits = hits.trim();
+            if !hits.is_empty() {
+                found += &format!("Found for « {term} »:\n{hits}\n");
+            }
+        }
+    }
+    // Then the day as StudyHub itself puts it: lessons, deadlines, cards due,
+    // exams, what the sites announced. A question about this week's homework is
+    // answered out of this alone.
+    if let Some(bilan) = script(&["bilan"], left()).await {
+        let bilan = bilan.trim();
+        if !bilan.is_empty() {
+            found += bilan;
+        }
+    }
+    if found.trim().is_empty() {
+        return query.to_string();
+    }
+    format!("{query}\n\n<etudes>\n{}\n</etudes>", clip(found.trim(), INJECTED).trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -895,6 +1088,82 @@ mod tests {
         let mut broken = data();
         broken["exams"][0]["when"] = json!("2026年12月05日");
         assert!(live(&broken, &loud(), at("2026-12-01 09:00")).iter().all(|r| !r.key.starts_with("exam:")));
+    }
+
+    // ── The chat's Études switch ─────────────────────────────────────────────
+
+    #[test]
+    fn a_graded_test_in_progress_is_refused_and_an_ordinary_question_is_not() {
+        // The three words the sites use, in the shapes they are asked in.
+        for asked in [
+            "随堂练习 question 3 : laquelle de ces réponses est juste ?",
+            "aide-moi sur le 测验 du chapitre 4",
+            "je suis en 考试 là, réponse rapide",
+            "il me reste 7 minutes au compte à rebours, vite",
+            "only 4 minutes of time remaining on this one",
+            "倒计时 还有 3 分钟",
+        ] {
+            assert!(looks_like_graded_test(asked), "{asked:?} must be refused");
+        }
+        // The same course, the same chapter, no test: this is the whole point
+        // of the module and must go through.
+        for asked in [
+            "Explique-moi le 银行家算法 du cours d'操作系统",
+            "Qu'est-ce qu'un interblocage, et que dit mon cours à ce sujet ?",
+            "Quels devoirs dois-je rendre cette semaine ?",
+            "Fais-moi réviser le chapitre 3 de 编译原理",
+        ] {
+            assert!(!looks_like_graded_test(asked), "{asked:?} is an ordinary question");
+        }
+        assert!(!looks_like_graded_test(""));
+        assert!(!refusal().is_empty(), "a refusal that says nothing helps nobody");
+    }
+
+    #[test]
+    fn a_question_is_searched_on_its_subject_and_not_on_the_words_that_ask_it() {
+        // The Chinese terms first — they are what the documents are written in
+        // — longest first, and two at most.
+        assert_eq!(
+            terms("Explique-moi l'algorithme du banquier (银行家算法) du cours d'操作系统"),
+            ["银行家算法", "操作系统"]
+        );
+        // No Chinese: the longest words, with the question's own words dropped.
+        assert_eq!(terms("Explique-moi comment marche la mémoire virtuelle"), ["virtuelle", "mémoire"]);
+        // Nothing worth a search is nothing searched, rather than a search for
+        // "quoi" that starts an interpreter to find nothing.
+        assert_eq!(terms("et donc ? et quoi ?"), Vec::<String>::new());
+        assert_eq!(terms(""), Vec::<String>::new());
+        // The same word twice is one search, not two interpreters.
+        assert_eq!(terms("死锁 死锁 死锁"), ["死锁"]);
+    }
+
+    #[test]
+    fn what_rides_under_the_question_is_cut_between_lines_never_inside_one() {
+        let lines = "[1] 操作系统 · ChO3.pdf · 12 : 银行家算法\n[2] 操作系统 · ChO3.pdf · 13 : 死锁\n";
+        assert_eq!(clip(lines, 8_000), lines, "what fits is left alone");
+        let cut = clip(lines, 45);
+        assert_eq!(cut, "[1] 操作系统 · ChO3.pdf · 12 : 银行家算法\n");
+        assert!(cut.ends_with('\n'), "a cut falls on a line boundary");
+        // A single line longer than the whole budget is cut where it falls:
+        // nothing StudyHub prints is, and an empty block would be worse.
+        assert_eq!(clip("abcdefghij", 4), "abcd");
+    }
+
+    #[test]
+    fn the_course_instructions_say_the_four_things_that_matter() {
+        assert!(INSTRUCTIONS.contains("Answer in French"));
+        assert!(INSTRUCTIONS.contains("死锁"), "the Chinese term in brackets, by example");
+        assert!(INSTRUCTIONS.contains("[id] document · page"), "how a citation is written");
+        assert!(INSTRUCTIONS.contains("随堂练习"), "and never a graded test");
+    }
+
+    #[test]
+    fn a_machine_without_studyhub_hands_the_question_back_untouched() {
+        if database().is_file() {
+            return; // the user's own machine: tested by hand, not by starting Python here
+        }
+        let asked = "Explique-moi le 银行家算法";
+        assert_eq!(tauri::async_runtime::block_on(decorate(asked)), asked);
     }
 
     #[test]

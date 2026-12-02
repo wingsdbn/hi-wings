@@ -116,12 +116,18 @@ impl Chat {
 /// provider runs it (Claude). `question` is what the user just asked: the
 /// memory carries back the facts that have something to do with it.
 pub fn system_prompt(web_search: bool, question: &str) -> String {
-    let base = with_user(system_prompt_for(crate::identity::first_name(), web_search), question);
+    let mut out = with_user(system_prompt_for(crate::identity::first_name(), web_search), question);
     // The chat's Mail switch is on for this turn: how to write a mail plan.
     if crate::mail::MAIL_TURN.load(std::sync::atomic::Ordering::Relaxed) {
-        return base + crate::mail::plan::INSTRUCTIONS;
+        out += crate::mail::plan::INSTRUCTIONS;
     }
-    base
+    // The Études switch: how to use the course documents riding under the
+    // question, and that a graded test is never answered. Both switches at
+    // once is a thing the user may do, so both sets of rules are added.
+    if crate::etudes::ETUDES_TURN.load(std::sync::atomic::Ordering::Relaxed) {
+        out += crate::etudes::INSTRUCTIONS;
+    }
+    out
 }
 
 /// `base`, then what hi-wings knows about the user: how to keep a fact

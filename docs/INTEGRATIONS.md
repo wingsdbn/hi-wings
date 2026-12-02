@@ -435,6 +435,45 @@ début traverse minuit (22:00 → 07:00, par défaut) ; deux bornes égales ne
 font pas de fenêtre. Pendant le silence rien ne part et rien n'est noté, donc
 un rappel tombé la nuit est dit au premier tour après la fin du silence.
 
+**Chat : l'interrupteur Études (L4).** Le chat n'a aucune boucle
+d'utilisation d'outils — `local_chat.rs` est un flux de jetons compatible
+OpenAI, rien de plus, et le relais devant lui ne porte pas d'appels d'outils.
+Études fait donc ce que fait Mail : la recherche a lieu **avant** l'appel au
+modèle et ce qu'elle trouve passe sous la question. Le modèle ne choisit pas de
+chercher ; la recherche a déjà eu lieu.
+
+Un tour avec l'interrupteur levé (`chat_send`, paramètre `etudes: bool`) :
+
+1. **Le garde-fou, d'abord.** Si la question ressemble à un test noté en cours
+   — 随堂练习, 测验, 考试, ou une mention de compte à rebours / temps restant —
+   hi-wings répond un refus et **aucun modèle n'est appelé** : il n'y a donc
+   aucune réponse à laisser filtrer. Le refus propose de réviser à la place.
+   C'est une fonction pure et testée (`looks_like_graded_test`), dans les deux
+   sens : les six formulations qui doivent déclencher, et les questions
+   ordinaires sur le même cours qui ne doivent pas.
+2. **La recherche.** `etudes::decorate` lance les sous-commandes de StudyHub
+   lui-même, cachées, 60 s au maximum pour l'ensemble : `cherche` sur les deux
+   termes de la question, puis `bilan`. Les termes sont choisis par une
+   fonction pure (`terms`) — les suites chinoises d'abord, parce que c'est le
+   mot des cours, puis les mots les plus longs, les mots de question écartés.
+   Deux, pas plus : chaque terme est un interpréteur lancé de plus. `cherche`
+   est une recherche de **phrase** (studyhub.py met toute la requête entre
+   guillemets avant de la donner à l'index plein texte), donc une phrase
+   entière ne trouve rien et un terme trouve ses pages.
+3. **L'injection.** Les extraits (`[id] cours · document · unité : extrait`)
+   puis le bilan, dans un bloc `<etudes>` sous la question, tronqué à environ
+   8 000 caractères **sur une frontière de ligne** : une ligne de cours coupée
+   en deux serait recitée comme un fait amputé de sa fin.
+4. **La consigne.** `ETUDES_TURN` levé, `chat::system_prompt` ajoute les règles
+   du mode Études : répondre en français, le terme chinois entre parenthèses
+   à sa première apparition, s'appuyer uniquement sur les documents fournis,
+   citer `[id] document · page`, dire franchement quand le cours ne dit rien,
+   et ne jamais répondre à un test noté. Les deux interrupteurs peuvent être
+   levés en même temps : les deux jeux de règles s'ajoutent.
+
+Pas de StudyHub, ou base occupée : la question repart telle quelle, sans bloc
+et sans erreur affichée.
+
 **Se reconnecter.** Le bouton lance `studyhub.py login all` avec
 l'interpréteur déjà trouvé. C'est **la seule** commande du module qui ouvre
 volontairement une fenêtre : StudyHub ouvre Edge et l'utilisateur s'y connecte

@@ -577,8 +577,15 @@ async fn chat_send(
     query: String,
     context: Option<ChatContext>,
     mail: Option<bool>,
+    etudes: Option<bool>,
 ) -> Result<ChatReply, String> {
     let settings = shared.settings.lock().unwrap().clone();
+    // The guard-rail, before anything else: a question that looks like a graded
+    // test in progress is refused here, so no model is ever asked and there is
+    // no answer to leak. Revision is offered in its place.
+    if etudes == Some(true) && etudes::looks_like_graded_test(&query) {
+        return Ok(ChatReply { text: etudes::refusal() });
+    }
     // The chat's Mail switch: the latest Outlook messages ride under the request, and the
     // system prompt says how to write a plan (mail/plan.rs) that runs only after a click.
     if mail == Some(true) {
@@ -586,6 +593,16 @@ async fn chat_send(
         mail::MAIL_TURN.store(true, std::sync::atomic::Ordering::Relaxed);
         let reply = chat::send(&app, &chat, &settings, query, context).await;
         mail::MAIL_TURN.store(false, std::sync::atomic::Ordering::Relaxed);
+        return reply;
+    }
+    // The Études switch, the same way: the chat has no tool-use loop, so the
+    // course documents are looked up before the model is asked and ride under
+    // the question (etudes.rs).
+    if etudes == Some(true) {
+        let query = etudes::decorate(&query).await;
+        etudes::ETUDES_TURN.store(true, std::sync::atomic::Ordering::Relaxed);
+        let reply = chat::send(&app, &chat, &settings, query, context).await;
+        etudes::ETUDES_TURN.store(false, std::sync::atomic::Ordering::Relaxed);
         return reply;
     }
     chat::send(&app, &chat, &settings, query, context).await
