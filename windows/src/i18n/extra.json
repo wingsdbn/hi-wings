@@ -2746,6 +2746,21 @@
       "ko": "휴대폰에서 내 AI 제공업체와 채팅하기",
       "ja": "スマートフォンから自分の AI プロバイダとチャットできるようにする"
     },
+    "Lets the AI answer out of your course documents. A question that looks like a graded test in progress is refused.": {
+      "zh-Hans": "让 AI 依据你的课程文件作答。看起来像正在进行的计分测验的提问会被拒绝。",
+      "hi": "AI को आपके कोर्स दस्तावेज़ों के आधार पर उत्तर देने देता है। चल रहे अंकित परीक्षण जैसा लगने वाला सवाल ठुकरा दिया जाता है।",
+      "es": "Deja que la IA responda a partir de tus documentos del curso. Se rechaza una pregunta que parece un examen calificado en curso.",
+      "ar": "يتيح للذكاء الاصطناعي الإجابة من مستندات مقرّرك. ويُرفض أي سؤال يبدو كاختبار مُقيَّم قيد التنفيذ.",
+      "fr": "Laisse l'IA répondre à partir de tes documents de cours. Une question qui ressemble à un test noté en cours est refusée.",
+      "bn": "AI-কে আপনার কোর্সের নথির ভিত্তিতে উত্তর দিতে দেয়। চলমান নম্বরযুক্ত পরীক্ষার মতো দেখতে প্রশ্ন প্রত্যাখ্যান করা হয়।",
+      "pt-BR": "Deixa a IA responder a partir dos seus materiais da disciplina. Uma pergunta que parece uma prova avaliada em andamento é recusada.",
+      "ru": "ИИ отвечает по вашим материалам курса. Вопрос, похожий на идущий оцениваемый тест, отклоняется.",
+      "id": "AI bisa menjawab dari dokumen mata kuliahmu. Pertanyaan yang tampak seperti tes bernilai yang sedang berlangsung akan ditolak.",
+      "de": "Lässt die KI aus deinen Kursunterlagen antworten. Eine Frage, die nach einer laufenden bewerteten Prüfung aussieht, wird abgelehnt.",
+      "tr": "Yapay zekânın ders belgelerinden cevap vermesini sağlar. Süren puanlı bir sınava benzeyen soru reddedilir.",
+      "ko": "AI가 강의 자료를 바탕으로 답하게 합니다. 채점 중인 시험처럼 보이는 질문은 거절합니다.",
+      "ja": "AI が講義資料にもとづいて答えるようにします。採点中のテストのような質問は断ります。"
+    },
     "Listen for « OK Wings »": {
       "zh-Hans": "聆听「OK Wings」",
       "hi": "« OK Wings » के लिए सुनें",
