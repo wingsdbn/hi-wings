@@ -744,26 +744,40 @@ pub fn refusal() -> String {
 /// Two, not more: every term is another interpreter started on a 2017 laptop,
 /// and StudyHub's own guide asks for as few launches as possible.
 fn terms(question: &str) -> Vec<String> {
-    /// Words that ask the question rather than name its subject.
-    const SKIP: [&str; 28] = [
+    /// Words that ask the question rather than name its subject. The ones
+    /// about a date, a room or an hour are here because the day's standing
+    /// answers those, and searching the lectures for "examen" only buries it.
+    const SKIP: [&str; 37] = [
         "explique", "expliquer", "comment", "pourquoi", "quelle", "quelles", "quel", "quels",
         "quoi", "donc", "alors", "merci", "dans", "avec", "pour", "cours", "peux", "peut",
         "donne", "aide", "what", "which", "why", "about", "course", "please", "tell", "explain",
+        "quand", "examen", "examens", "salle", "heure", "when", "where", "exam", "room",
     ];
     let han = |word: &str| word.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c));
+    // UML, OS, TP, SQL: how a course is named in French, and short enough that
+    // the four-letter floor threw away the very subject of the question.
+    let acronym = |word: &str| {
+        let length = word.chars().count();
+        (2..=3).contains(&length)
+            && word.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+            && word.chars().any(|c| c.is_ascii_uppercase())
+    };
     let mut found: Vec<String> = Vec::new();
     for word in question.split(|c: char| !c.is_alphanumeric()) {
         let length = word.chars().count();
         let worth = if han(word) {
             length >= 2
         } else {
-            length >= 4 && !SKIP.contains(&word.to_lowercase().as_str())
+            acronym(word) || (length >= 4 && !SKIP.contains(&word.to_lowercase().as_str()))
         };
         if worth && !found.iter().any(|seen| seen == word) {
             found.push(word.to_string());
         }
     }
-    found.sort_by_key(|word| (!han(word), std::cmp::Reverse(word.chars().count())));
+    // Chinese first, then an acronym — it names the course — then the longest.
+    found.sort_by_key(|word| {
+        (!han(word), !acronym(word), std::cmp::Reverse(word.chars().count()))
+    });
     found.truncate(2);
     found
 }
@@ -817,23 +831,30 @@ pub async fn decorate(query: &str) -> String {
     let until = Instant::now() + LOOKUP;
     let left = || until.saturating_duration_since(Instant::now());
     let mut found = String::new();
-    // The extracts first: they are what the citations are made of, so they are
-    // what must survive the clip.
+    // The day as StudyHub itself puts it, first: lessons, deadlines, cards
+    // due, exams with their date and room, what the sites announced. It is
+    // small, StudyHub bounds it on purpose, and it is the only thing here that
+    // answers when, where and what is due.
+    //
+    // It comes first because the clip below cuts from the end. The other way
+    // round — which is how this shipped — two searches of thirty hits each
+    // filled the budget and the standing was the first thing thrown away: a
+    // question about an exam got back everything except its date.
+    if let Some(bilan) = script(&["bilan"], left()).await {
+        let bilan = bilan.trim();
+        if !bilan.is_empty() {
+            found += bilan;
+            found.push('\n');
+        }
+    }
+    // Then the extracts the citations are made of. Unbounded — thirty hits a
+    // term — so this is what gives way when there is not room for everything.
     for term in terms(query) {
         if let Some(hits) = script(&["cherche", &term], left()).await {
             let hits = hits.trim();
             if !hits.is_empty() {
                 found += &format!("Found for « {term} »:\n{hits}\n");
             }
-        }
-    }
-    // Then the day as StudyHub itself puts it: lessons, deadlines, cards due,
-    // exams, what the sites announced. A question about this week's homework is
-    // answered out of this alone.
-    if let Some(bilan) = script(&["bilan"], left()).await {
-        let bilan = bilan.trim();
-        if !bilan.is_empty() {
-            found += bilan;
         }
     }
     if found.trim().is_empty() {
@@ -1253,6 +1274,18 @@ mod tests {
         assert_eq!(terms(""), Vec::<String>::new());
         // The same word twice is one search, not two interpreters.
         assert_eq!(terms("死锁 死锁 死锁"), ["死锁"]);
+        // A date question searches the lectures for nothing: the standing
+        // answers it. And UML is three letters — the subject, not noise. Both
+        // of these were wrong when this shipped: "quand" and "examen" were
+        // searched for, thirty hits each, and UML was thrown away.
+        assert_eq!(terms("Quand est mon examen d'UML ?"), ["UML"]);
+        assert_eq!(terms("À quelle heure et dans quelle salle ?"), Vec::<String>::new());
+        // An acronym names the course, so it is searched before a longer word.
+        assert_eq!(terms("Explique le diagramme de séquence UML"), ["UML", "diagramme"]);
+        assert_eq!(terms("le TP d'OS"), ["TP", "OS"]);
+        // Three lower-case letters are a word nobody searches for, not an
+        // acronym: the rule is the capitals, not the length alone.
+        assert_eq!(terms("est ce que mon"), Vec::<String>::new());
     }
 
     #[test]
@@ -1265,6 +1298,40 @@ mod tests {
         // A single line longer than the whole budget is cut where it falls:
         // nothing StudyHub prints is, and an empty block would be worse.
         assert_eq!(clip("abcdefghij", 4), "abcd");
+    }
+
+    #[test]
+    /// The check that was missing. `terms` had its test and `clip` had its
+    /// own, both green, while the one thing the question asked for was cut
+    /// off: the standing came last and the clip cuts from the end. Only
+    /// looking at the whole block, on the real database, catches that.
+    #[test]
+    fn a_question_about_an_exam_keeps_the_exam_dates_under_it() {
+        if !database().is_file() || python().is_none() {
+            return;
+        }
+        // StudyHub holds the database while it syncs, and the lookup gives up
+        // rather than hang. Three tries, then leave it be, as elsewhere here.
+        let mut block = String::new();
+        for _ in 0..3 {
+            block = tauri::async_runtime::block_on(decorate("Quand est mon examen d'UML ?"));
+            if block.contains("<etudes>") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        if !block.contains("<etudes>") {
+            return;
+        }
+        assert!(
+            block.contains("Examens publiés"),
+            "the exam dates are what was asked for, and they must survive the clip"
+        );
+        assert!(
+            block.chars().count() <= INJECTED + 200,
+            "{} characters is more than was budgeted",
+            block.chars().count()
+        );
     }
 
     #[test]
