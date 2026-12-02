@@ -129,11 +129,100 @@ pub fn allowed() -> Option<PathBuf> {
     }
 }
 
-/// What a run may do inside that folder. Reading only, for now: finding
-/// files, searching their contents, and opening one. Nothing that writes,
-/// nothing that runs a command — those need an approval in front of them, and
-/// that is not built yet.
+/// What a run may do inside that folder when it may only look: finding files,
+/// searching their contents, and opening one.
 pub const LOOK: &[&str] = &["Read", "Glob", "Grep"];
+
+/// And when it may work: the same, plus changing a file **inside that folder**.
+///
+/// `Edit` and `Write` are not `Bash`. They cannot reach outside the folder the
+/// run was given — the CLI confines the file tools to its working directories
+/// — and what they do is a file, which the user can read afterwards and git can
+/// show. A command can do anything, anywhere, once, and that is why it is a
+/// third rung with an approval in front of it rather than a fourth name here.
+pub const WORK: &[&str] = &["Read", "Glob", "Grep", "Edit", "Write"];
+
+/// The rung the user picked, read from `agent_mode` in the settings.
+///
+/// Anything that is not a rung this version knows is `Look`. A settings file
+/// from a newer version, an older one, or a hand edit therefore grants the
+/// least, never the most: the default of a field that grants something has to
+/// fall on the careful side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Find, search, read. The default.
+    Look,
+    /// And change a file in the folder.
+    Work,
+}
+
+impl Mode {
+    pub fn of(setting: &str) -> Self {
+        match setting.trim() {
+            "work" => Self::Work,
+            _ => Self::Look,
+        }
+    }
+
+    /// The tools this rung grants. Only ever called with a folder in hand:
+    /// without one there is nothing to look at and the turn keeps the web
+    /// tools it has always had (cli_relay.rs).
+    pub fn tools(self) -> &'static [&'static str] {
+        match self {
+            Self::Look => LOOK,
+            Self::Work => WORK,
+        }
+    }
+
+    /// The permission rules for `--allowedTools`, which is a different thing
+    /// from the list of tools: this is what *confines* the run.
+    ///
+    /// Measured on the installed CLI rather than assumed, and the measurement
+    /// changed the design: `--allowedTools Write` with the folder passed as
+    /// `--add-dir` let a run overwrite a file **above** that folder. Only the
+    /// rule with a path in it refused the same attempt while still allowing a
+    /// write inside. So reading keeps the bare names, and writing carries the
+    /// folder in the rule.
+    pub fn rules(self, dir: &Path) -> Vec<String> {
+        let inside = format!("{}/**", rule_path(dir));
+        self.tools()
+            .iter()
+            .map(|tool| match *tool {
+                // The two that change a file are the two tied to the folder.
+                // Read, Glob and Grep are bounded by `--add-dir`, and what
+                // they could leak is the folder the user chose anyway.
+                "Edit" | "Write" => format!("{tool}({inside})"),
+                plain => plain.to_string(),
+            })
+            .collect()
+    }
+
+    /// What goes in the island's log while the run is on, so the folder and
+    /// what may happen in it are never a guess.
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Look => "looking",
+            Self::Work => "working",
+        }
+    }
+}
+
+/// The rung in force for this turn. The folder is a separate question
+/// (`allowed`): without one there is nothing for a rung to apply to.
+pub fn mode() -> Mode {
+    Mode::of(&crate::settings::load().agent_mode)
+}
+
+/// A folder as a permission rule writes it: a Windows path with forward
+/// slashes, `C:/Users/...`.
+///
+/// Measured, not guessed. A rule holding a backslash path matches nothing,
+/// and neither does the `/c/Users/...` form a shell would hand over -- and a
+/// rule that matches nothing is not a loose rule, it is a run that cannot
+/// write at all, which looks exactly like a bug in the feature.
+fn rule_path(dir: &Path) -> String {
+    dir.display().to_string().replace('\\', "/")
+}
 
 /// A path with nothing above it but the drive: `C:\`, `D:\`, `/`.
 fn is_whole_drive(path: &Path) -> bool {
@@ -308,6 +397,57 @@ mod tests {
             let said = why.message();
             assert!(!said.is_empty());
             assert!(said.ends_with('.'), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_rung_grants_the_least_and_never_the_most() {
+        // The one rule for a field that grants something: a settings file
+        // from another version, or edited by hand, lands on the careful end.
+        for setting in ["", " ", "look", "Work", "WORK", "everything", "bash", "tout-faire", "1"] {
+            assert_eq!(Mode::of(setting), Mode::Look, "{setting:?} granted more than looking");
+        }
+        assert_eq!(Mode::of("work"), Mode::Work);
+        assert_eq!(Mode::of(" work "), Mode::Work, "a stray space is not a different rung");
+    }
+
+    #[test]
+    fn only_the_two_tools_that_change_a_file_carry_the_folder() {
+        let dir = Path::new(r"C:\Users\dav\repos\x");
+
+        // Looking: the bare names, and nothing to confine. `--add-dir` does
+        // that, and what a read could leak is the folder the user chose.
+        assert_eq!(Mode::Look.rules(dir), vec!["Read", "Glob", "Grep"]);
+
+        // Working: Edit and Write carry the folder, because that rule is the
+        // only thing that keeps them in it. Measured against the installed
+        // CLI: without the path, a run wrote one level above the folder.
+        assert_eq!(Mode::Work.rules(dir), vec![
+            "Read".to_string(),
+            "Glob".to_string(),
+            "Grep".to_string(),
+            "Edit(C:/Users/dav/repos/x/**)".to_string(),
+            "Write(C:/Users/dav/repos/x/**)".to_string(),
+        ]);
+
+        // Forward slashes, always: a rule holding a backslash path matches no
+        // file at all, which reads as the feature being broken rather than as
+        // a permission being tight.
+        assert!(!Mode::Work.rules(dir).iter().any(|rule| rule.contains('\\')));
+    }
+
+    #[test]
+    fn working_is_looking_plus_the_two_that_write_and_never_a_command() {
+        assert_eq!(LOOK, &["Read", "Glob", "Grep"]);
+        for tool in LOOK {
+            assert!(WORK.contains(tool), "{tool} was lost on the way to working");
+        }
+        assert!(WORK.contains(&"Edit") && WORK.contains(&"Write"));
+        // A command is a third rung with an approval in front of it, never a
+        // name added here. Nothing in this file may grant one.
+        for rung in [Mode::Look, Mode::Work] {
+            assert!(!rung.tools().contains(&"Bash"), "{rung:?} granted a command");
+            assert!(!rung.tools().contains(&"Task"), "{rung:?} granted a sub-agent");
         }
     }
 }

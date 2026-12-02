@@ -318,6 +318,41 @@
             "bn": "বকেয়া কার্ড একটি একটি করে আসে, সীমা বেঁধে — যাতে জমে থাকা বোঝা দেয়াল হয়ে না দাঁড়ায়: প্রশ্ন, দেখুন, তারপর সহজ, মাঝারি বা কঠিন।",
             "ar": "تأتي البطاقات المتأخّرة واحدةً واحدةً وبحدٍّ أقصى، كي لا يصير المتراكم جدارًا: السؤال، ثم «اعرض»، ثم سهل أو متوسط أو صعب."
           }
+        },
+        {
+          "icon": "puzzle",
+          "title": {
+            "en": "Plume can work in your folder, not only read it",
+            "fr": "Plume peut travailler dans ton dossier, pas seulement le lire",
+            "es": "Plume puede trabajar en tu carpeta, no solo leerla",
+            "pt-BR": "O Plume pode trabalhar na sua pasta, não só lê-la",
+            "de": "Plume darf in deinem Ordner arbeiten, nicht nur lesen",
+            "tr": "Plume klasöründe çalışabilir, sadece okumakla kalmaz",
+            "id": "Plume bisa bekerja di folder Anda, bukan hanya membacanya",
+            "ru": "Плюм может работать в вашей папке, а не только читать",
+            "zh-Hans": "Plume 可以在你的文件夹里干活，不只是读",
+            "ja": "Plume がフォルダーで作業できます、読むだけでなく",
+            "ko": "Plume이 폴더에서 읽기만 하지 않고 일할 수 있어요",
+            "hi": "Plume अब आपके फ़ोल्डर में काम भी कर सकता है",
+            "bn": "Plume এখন আপনার ফোল্ডারে কাজও করতে পারে",
+            "ar": "يمكن لـ Plume أن يعمل في مجلدك، لا أن يقرأه فقط"
+          },
+          "detail": {
+            "en": "Settings → Chat has two rungs: Look, which finds, searches and reads, and Work, which also changes a file in that folder. A command is still never run. The folder goes inside the permission rule itself — without that, a write does not stay in it.",
+            "fr": "Réglages → Chat a deux crans : Regarder, qui trouve, cherche et lit, et Travailler, qui modifie aussi un fichier de ce dossier. Aucune commande n'est jamais lancée. Le dossier est écrit dans la règle de permission elle-même — sans cela, une écriture n'y reste pas.",
+            "es": "Ajustes → Chat tiene dos niveles: Mirar, que encuentra, busca y lee, y Trabajar, que también cambia un archivo de esa carpeta. Nunca se ejecuta un comando. La carpeta va dentro de la propia regla de permiso; sin eso, una escritura no se queda en ella.",
+            "pt-BR": "Configurações → Chat tem dois níveis: Olhar, que encontra, busca e lê, e Trabalhar, que também altera um arquivo dessa pasta. Nenhum comando é executado. A pasta entra na própria regra de permissão; sem isso, uma escrita não fica nela.",
+            "de": "Einstellungen → Chat hat zwei Stufen: Schauen, das findet, sucht und liest, und Arbeiten, das auch eine Datei in diesem Ordner ändert. Ein Befehl wird nie ausgeführt. Der Ordner steht in der Berechtigungsregel selbst — ohne das bleibt ein Schreibvorgang nicht darin.",
+            "tr": "Ayarlar → Sohbet’te iki basamak var: Bakmak (bulur, arar, okur) ve Çalışmak (o klasördeki bir dosyayı da değiştirir). Komut asla çalıştırılmaz. Klasör, izin kuralının içine yazılır; bu olmadan yazma işlemi klasörde kalmıyor.",
+            "id": "Pengaturan → Chat punya dua tingkat: Melihat, yang menemukan, mencari dan membaca, dan Bekerja, yang juga mengubah berkas di folder itu. Perintah tetap tidak pernah dijalankan. Foldernya masuk ke dalam aturan izin itu sendiri — tanpa itu, penulisan tidak tinggal di dalamnya.",
+            "ru": "Настройки → Чат: две ступени. Смотреть — найти, искать и читать; Работать — ещё и менять файл в этой папке. Команды не выполняются. Папка входит в само правило доступа — иначе запись в ней не остаётся.",
+            "zh-Hans": "设置 → 聊天里有两档：查看，负责查找、搜索和阅读；工作，还能修改该文件夹中的文件。命令仍然从不执行。文件夹写在权限规则本身里 — 没有这一点，写入就不会停在里面。",
+            "ja": "設定 → チャットに 2 段階：「見る」は探して検索して読み、「作業」はそのフォルダーのファイルを変更もします。コマンドは決して実行しません。フォルダーは許可ルール自体に書きます—それがないと書き込みが外に出ます。",
+            "ko": "설정 → 대화에 단계가 둘 있어요. 보기는 찾기·검색·읽기를, 작업은 그 폴더의 파일 변경까지 합니다. 명령은 여전히 실행하지 않아요. 폴더는 사용 권한 자체에 적어 넣습니다 — 그렇지 않으면 쓰기가 폴더 밖으로 나감니다.",
+            "hi": "सेटिंग्स → चैट में दो स्तर हैं: देखना, जो ढूंढता, खोजता और पढ़ता है, और काम, जो उस फ़ोल्डर की कोई फ़ाइल बदलता भी है। कमांड अब भी कभी नहीं चलती। फ़ोल्डर अनुमति नियम के अंदर लिखा जाता है — उसके बिना लिखावट उसी में नहीं रहती।",
+            "bn": "সেটিংস → চ্যাট-এ দুটি ধাপ: দেখা, যা খুঁজে, অনুসন্ধান করে ও পড়ে, আর কাজ, যা সেই ফোল্ডারের একটি ফাইলও বদলায়। কমান্ড কখনই চালানো হয় না। ফোল্ডারটি অনুমতির নিয়মের ভিতরেই লেখা হয় — না হলে লেখা সেখানে থাকে না।",
+            "ar": "الإعدادات → المحادثة فيها درجتان: النظر، وهو العثور والبحث والقراءة، والعمل، وهو تغيير ملف في ذلك المجلد أيضًا. ولا يُنفّذ أي أمر أبدًا. المجلد يُكتب داخل قاعدة الإذن نفسها — وبغير ذلك لا تبقى الكتابة فيه."
+          }
         }
       ]
     },

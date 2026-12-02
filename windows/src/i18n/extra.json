@@ -2821,6 +2821,21 @@
       "ko": "위치",
       "ja": "位置情報"
     },
+    "Look: find, search and read": {
+      "zh-Hans": "查看：查找、搜索和阅读",
+      "hi": "देखना: ढूंढना, खोजना और पढ़ना",
+      "es": "Mirar: encontrar, buscar y leer",
+      "ar": "النظر: العثور والبحث والقراءة",
+      "fr": "Regarder : trouver, chercher et lire",
+      "bn": "দেখা: খুঁজে পাওয়া, অনুসন্ধান ও পড়া",
+      "pt-BR": "Olhar: encontrar, buscar e ler",
+      "ru": "Смотреть: найти, искать и читать",
+      "id": "Melihat: menemukan, mencari dan membaca",
+      "de": "Schauen: finden, suchen und lesen",
+      "tr": "Bakmak: bulmak, aramak ve okumak",
+      "ko": "보기: 찾기, 검색, 읽기",
+      "ja": "見る：探す、検索する、読む"
+    },
     "Looking for the latest GOWA…": {
       "zh-Hans": "正在查找最新版 GOWA…",
       "hi": "GOWA का नया वर्शन ढूँढ रहा है…",
@@ -3676,20 +3691,20 @@
       "ko": "휴대폰에서: WhatsApp › 설정 › 연결된 기기 › 기기 연결로 들어가서 이 코드를 스캔해 주세요.",
       "ja": "スマートフォンで：WhatsApp › 設定 › リンク済みデバイス › デバイスをリンク、そしてこのコードを読み取ってください。"
     },
-    "One folder Plume can find, search and read files in, to answer about your own work. It never writes anything and never runs a command. Leave it empty and it sees nothing but the files you drop on the island.": {
-      "fr": "Un dossier où Plume peut trouver, chercher et lire des fichiers, pour répondre sur ton propre travail. Il n'écrit jamais rien et ne lance jamais de commande. Laisse-le vide et il ne voit que les fichiers que tu déposes sur l'île.",
-      "es": "Una carpeta donde Plume puede encontrar, buscar y leer archivos, para responder sobre tu trabajo. Nunca escribe nada ni ejecuta ningún comando. Déjala vacía y solo verá los archivos que sueltes en la isla.",
-      "pt-BR": "Uma pasta onde a Plume pode encontrar, buscar e ler arquivos, para responder sobre o seu trabalho. Ela nunca escreve nada nem executa comandos. Deixe vazia e ela só verá os arquivos que você soltar na ilha.",
-      "de": "Ein Ordner, in dem Plume Dateien finden, durchsuchen und lesen darf, um über deine eigene Arbeit zu antworten. Sie schreibt nie etwas und führt nie einen Befehl aus. Lass ihn leer, dann sieht sie nur, was du auf die Insel ziehst.",
-      "tr": "Plume'un dosya bulup arayabileceği ve okuyabileceği tek klasör — kendi işin hakkında yanıt vermesi için. Asla bir şey yazmaz, asla komut çalıştırmaz. Boş bırakırsan yalnızca adaya bıraktığın dosyaları görür.",
-      "id": "Satu folder tempat Plume boleh mencari dan membaca berkas, untuk menjawab soal pekerjaanmu. Ia tidak pernah menulis apa pun dan tidak pernah menjalankan perintah. Biarkan kosong dan ia hanya melihat berkas yang kamu jatuhkan ke pulau.",
-      "ru": "Одна папка, где Plume может искать и читать файлы, чтобы отвечать о вашей работе. Он ничего не пишет и не выполняет команд. Оставьте пустым — и он увидит только файлы, брошенные на остров.",
-      "zh-Hans": "一个文件夹，Plume 可以在里面查找、搜索和读取文件，以便回答你自己的工作。它从不写入任何东西，也从不运行命令。留空的话，它只能看到你拖到岛上的文件。",
-      "ja": "Plume がファイルを探し、検索し、読んでよいフォルダーを一つ。あなた自身の仕事について答えるためのものです。書き込みは一切せず、コマンドも実行しません。空のままなら、島に落としたファイルしか見えません。",
-      "hi": "एक फ़ोल्डर जिसमें Plume फ़ाइलें ढूँढ़, खोज और पढ़ सकता है, ताकि वह आपके काम के बारे में जवाब दे सके। वह कभी कुछ नहीं लिखता और कोई कमांड नहीं चलाता। खाली छोड़ें तो उसे केवल वही फ़ाइलें दिखेंगी जो आप आइलैंड पर छोड़ते हैं।",
-      "ko": "Plume가 파일을 찾고 검색하고 읽을 수 있는 폴더 하나. 당신의 작업에 대해 답하기 위한 것입니다. 아무것도 쓰지 않고 명령도 실행하지 않습니다. 비워 두면 아일랜드에 올린 파일만 봅니다.",
-      "bn": "একটি ফোল্ডার যেখানে Plume ফাইল খুঁজতে, অনুসন্ধান করতে ও পড়তে পারে, আপনার কাজ নিয়ে উত্তর দিতে। সে কখনও কিছু লেখে না, কোনো কমান্ডও চালায় না। খালি রাখলে সে কেবল আইল্যান্ডে রাখা ফাইলই দেখে।",
-      "ar": "مجلد واحد يمكن لـ Plume أن يبحث فيه ويقرأ ملفاته، ليجيب عن عملك أنت. لا يكتب شيئًا أبدًا ولا ينفّذ أي أمر. اتركه فارغًا فلن يرى سوى الملفات التي تُسقطها على الجزيرة."
+    "One folder Plume may work in, to answer about your own work — and change a file in it when you let it. It never runs a command. Leave the folder empty and it sees nothing but what you drop on the island.": {
+      "zh-Hans": "Plume 可以工作的一个文件夹，用来回答关于你自己工作的问题，并在你允许时修改其中的文件。它绝不执行命令。留空则它只能看到你拖到岛上的东西。",
+      "hi": "ईक फ़ोल्डर जिसमें Plume काम कर सकता है — आपके काम के बारे में जवाब देने के लिए, और आपकी अनुमति से उसमें कोई फ़ाइल बदलने के लिए। वह कभी कोई कमांड नहीं चलाता। खाली छोड़ें तो वह केवल वही देखता है जो आप द्वीप पर डालते हैं।",
+      "es": "Una carpeta en la que Plume puede trabajar, para responder sobre tu propio trabajo y cambiar un archivo cuando se lo permitas. Nunca ejecuta un comando. Déjala vacía y solo verá lo que sueltes en la isla.",
+      "ar": "مجلد واحد يمكن لـ Plume العمل فيه، ليجيب عن عملك ويغير ملفًا فيه عندما تسمح له. ولا ينفّذ أي أمر أبدًا. اتركه فارغًا فلن يرى سوى ما تُسقطه على الجزيرة.",
+      "fr": "Un dossier dans lequel Plume peut travailler, pour répondre sur ton propre travail — et y modifier un fichier quand tu l'y autorises. Il ne lance jamais de commande. Laisse le dossier vide et il ne voit rien d'autre que ce que tu déposes sur l'île.",
+      "bn": "একটি ফোল্ডার যেখানে Plume কাজ করতে পারে — আপনার কাজ সম্পর্কে উত্তর দিতে, আর অনুমতি দিলে সেখানকার ফাইল বদলাতে। এটি কখনই কোনো কমান্ড চালায় না। খালি রাখলে সে কেবল দ্বীপে রাখা জিনিসই দেখে।",
+      "pt-BR": "Uma pasta em que o Plume pode trabalhar, para responder sobre o seu trabalho — e alterar um arquivo nela quando você permitir. Ele nunca executa um comando. Deixe a pasta vazia e ele só verá o que você soltar na ilha.",
+      "ru": "Одна папка, в которой Plume может работать: отвечать о вашей работе и менять в ней файл, когда вы разрешите. Он никогда не выполняет команд. Оставьте пустым — и он увидит только то, что вы перетащите на остров.",
+      "id": "Satu folder tempat Plume boleh bekerja, untuk menjawab soal pekerjaan Anda — dan mengubah berkas di dalamnya bila Anda izinkan. Ia tidak pernah menjalankan perintah. Biarkan kosong, maka ia hanya melihat apa yang Anda jatuhkan ke pulau.",
+      "de": "Ein Ordner, in dem Plume arbeiten darf, um über deine eigene Arbeit zu antworten — und darin eine Datei zu ändern, wenn du es erlaubst. Befehle führt es nie aus. Bleibt das Feld leer, sieht es nur, was du auf die Insel ziehst.",
+      "tr": "Plume’ın çalışabileceği bir klasör: kendi çalışman hakkında yanıt vermek ve izin verdiğinde içindeki bir dosyayı değiştirmek için. Hiçbir komut çalıştırmaz. Boş bırakırsan yalnızca adaya bıraktıklarını görür.",
+      "ko": "Plume이 작업할 수 있는 폴더 하나입니다. 직업과 상관된 질문에 답하고, 허락하면 그 안의 파일을 바꾸기도 합니다. 명령은 절대 실행하지 않아요. 버려두면 섬에 떨괴려 놓은 것만 봅니다.",
+      "ja": "Plume が作業できるフォルダーを 1 つ。あなたの仕事について答え、許可すればその中のファイルを書き換えます。コマンドは決して実行しません。空のままなら、アイランドにドロップしたものしか見ません。"
     },
     "Only a file dropped on the island, or one in the folder Plume may look at, can be sent with a question.": {
       "zh-Hans": "只有拖到岛上的文件，或者 Plume 可以查看的文件夹里的文件，才能随问题一起发送。",
@@ -6646,20 +6661,20 @@
       "ko": "수요일",
       "ja": "水曜日"
     },
-    "What Plume may look at": {
-      "fr": "Ce que Plume peut regarder",
-      "es": "Lo que Plume puede mirar",
-      "pt-BR": "O que a Plume pode ver",
-      "de": "Was Plume ansehen darf",
-      "tr": "Plume'un bakabilecekleri",
-      "id": "Yang boleh dilihat Plume",
-      "ru": "Что Plume может смотреть",
-      "zh-Hans": "Plume 可以查看的内容",
-      "ja": "Plume が見てよいもの",
-      "ko": "Plume가 볼 수 있는 것",
-      "hi": "Plume क्या देख सकता है",
-      "bn": "Plume যা দেখতে পারে",
-      "ar": "ما يمكن لـ Plume الاطلاع عليه"
+    "What Plume may do": {
+      "zh-Hans": "Plume 可以做什么",
+      "hi": "Plume क्या कर सकता है",
+      "es": "Lo que Plume puede hacer",
+      "ar": "ما يمكن لـ Plume فعله",
+      "fr": "Ce que Plume peut faire",
+      "bn": "Plume কি করতে পারে",
+      "pt-BR": "O que o Plume pode fazer",
+      "ru": "Что может делать Plume",
+      "id": "Apa yang boleh dilakukan Plume",
+      "de": "Was Plume tun darf",
+      "tr": "Plume ne yapabilir",
+      "ko": "Plume이 할 수 있는 일",
+      "ja": "Plume ができること"
     },
     "What hi-wings remembers": {
       "fr": "Ce que hi-wings retient",
@@ -6795,6 +6810,21 @@
       "tr": "Her uygulamada çalışır. Değiştirmek için bir kısayola tıkla, ardından yeni tuşlara bas — Esc iptal eder, Backspace kaldırır.",
       "ko": "어느 앱에서나 작동해요. 단축키를 누르고 새 키를 눌러 바꿔 보세요 — Esc는 취소, Backspace는 삭제예요.",
       "ja": "どのアプリからでも使えます。ショートカットをクリックして変更し、新しいキーを押してください — Esc でキャンセル、Backspace で削除。"
+    },
+    "Work: and change a file in this folder": {
+      "zh-Hans": "工作：并修改此文件夹中的文件",
+      "hi": "काम: और इस फ़ोल्डर की कोई फ़ाइल बदलना",
+      "es": "Trabajar: y cambiar un archivo de esta carpeta",
+      "ar": "العمل: وتغيير ملف في هذا المجلد",
+      "fr": "Travailler : et modifier un fichier de ce dossier",
+      "bn": "কাজ: আর এই ফোল্ডারের একটি ফাইল বদলানো",
+      "pt-BR": "Trabalhar: e alterar um arquivo desta pasta",
+      "ru": "Работать: и менять файл в этой папке",
+      "id": "Bekerja: dan mengubah berkas di folder ini",
+      "de": "Arbeiten: und eine Datei in diesem Ordner ändern",
+      "tr": "Çalışmak: ve bu klasördeki bir dosyayı değiştirmek",
+      "ko": "작업: 그리고 이 폴더의 파일 변경",
+      "ja": "作業：このフォルダーのファイルを変更する"
     },
     "Workflow": {
       "zh-Hans": "工作流",

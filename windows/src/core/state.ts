@@ -195,6 +195,8 @@ export interface Settings {
    * Rust checks it again on every turn (agent_scope.rs).
    */
   agentDir?: string | null;
+  /** What Plume may do in that folder: "look" (the default) or "work". */
+  agentMode?: string;
   /**
    * Settings → Active pills → Études: a switch per kind of reminder, and the
    * hours in which none of them speaks. Rust decides and raises them
@@ -244,6 +246,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chatModels: {},
   persona: "",
   agentDir: null,
+  agentMode: "look",
   chatSubscriptions: {},
   ollamaUrl: "",
   lmstudioUrl: "",

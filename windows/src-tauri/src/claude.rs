@@ -207,7 +207,8 @@ pub async fn complete(model: &str, system: &str, user: &str, max_tokens: u32, ti
         if !claude_code::available() {
             return Err(t("API key missing. Open settings."));
         }
-        let request = claude_code::Request { model, system, prompt: user, tools: &[], read_dir: None, work_dir: None, timeout };
+        let request =
+            claude_code::Request { model, system, prompt: user, tools: &[], allow: &[], read_dir: None, work_dir: None, timeout };
         return claude_code::ask(&request).await;
     };
     let endpoint = endpoint()?;

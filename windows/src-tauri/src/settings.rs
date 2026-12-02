@@ -88,6 +88,16 @@ pub struct Settings {
     /// as before. Checked again on every turn (agent_scope.rs), because a
     /// folder can move, be renamed, or be on a drive that is gone.
     pub agent_dir: Option<String>,
+    /// What Plume may do inside that folder: `"look"` (find, search, read),
+    /// `"work"` (and change a file in it). Empty or unknown means `"look"`,
+    /// so a settings file written by an older version, or by hand, lands on
+    /// the careful end rather than the permissive one — the one rule that
+    /// matters for a field that grants anything.
+    ///
+    /// It is a string and not a bool because a third rung is coming (running a
+    /// command, each one approved in the island), and a bool would have to be
+    /// migrated the day it arrives.
+    pub agent_mode: String,
     /// The phone link (phone_link/) is on: a TLS server for the Android app on
     /// the local network. Off until the user turns it on in Settings → Phone;
     /// owned by the Rust side, so what a webview sends back is ignored.
@@ -234,6 +244,7 @@ impl Default for Settings {
             desktop_plume: DesktopPlumePref::default(),
             dashboard_spot: None,
             agent_dir: None,
+            agent_mode: String::new(),
             phone_link: false,
             phone_chat: false,
             phone_chat_models: Vec::new(),
@@ -541,6 +552,7 @@ mod tests {
   "desktopPlume": { "onDesktop": true, "spot": { "x": 1500.5, "y": -300.0, "space": "screen" } },
   "dashboardSpot": { "x": 40.0, "y": 900.0, "space": "screen" },
   "agentDir": "D:/repos/mon-projet",
+  "agentMode": "work",
   "phoneLink": true,
   "phoneChat": true,
   "phoneChatModels": ["openai/gpt-x"],
@@ -1076,6 +1088,7 @@ mod tests {
                 "desktopPlume",
                 "dashboardSpot",
                 "agentDir",
+                "agentMode",
                 "phoneLink",
                 "phoneChat",
                 "phoneChatModels",

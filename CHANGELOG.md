@@ -70,6 +70,26 @@ contributors who wrote that code.
   itself, whose source sits in `hi-wings\windows\`: the system's folders are
   refused only at the top of a drive, where the name means something.
 
+- **And Plume may now work in that folder, if you let it.** « Ce que Plume peut
+  faire » has two rungs: *Regarder*, which finds, searches and reads, and
+  *Travailler*, which also changes a file **in that folder**. Running a command
+  is still not one of them.
+  The design changed because of what the installed CLI actually does rather
+  than what it was expected to do. `--allowedTools Write` with the folder
+  passed as `--add-dir` does **not** keep a write inside the folder: a run
+  overwrote a file one level above it and said so plainly. The folder has to be
+  in the permission rule itself — `Write(C:/your/folder/**)` — and then the
+  same attempt is refused while a write inside still goes through. Measured
+  both ways before a line was written. The path in a rule must be a Windows
+  path with forward slashes; a backslash one matches nothing, which would have
+  looked like the feature being broken rather than a permission being tight.
+  Two more things follow from that. A run is now started with
+  `--permission-prompts none`, so anything that would ask for permission is
+  refused instead of waiting for somebody who is not there. And a rung this
+  version does not recognise means *Regarder*: a settings file from another
+  version, or edited by hand, grants the least rather than the most, which is
+  the one rule that matters for a field that grants anything.
+
 - **The bubble: what you have selected, answered where you are looking.**
   Asking about something on screen meant leaving it — copy, open the island,
   paste, read, go back. Select text in any application and press Ctrl+Alt+B:

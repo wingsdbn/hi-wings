@@ -667,10 +667,15 @@ function personaSection(): HTMLElement {
  * The one folder Plume may look at. Empty — the default — leaves it with only
  * the inbox, which is how hi-wings has always worked.
  *
- * Looking is reading: find files, search their contents, open one. Nothing
- * here writes a file or runs a command; that is a separate decision with an
- * approval in front of it, and it is not built yet. Rust checks the folder
- * again on every turn, so one that moves or disappears is simply not used.
+ * Two rungs, and the folder is what they apply to. « Regarder » reads: find
+ * files, search their contents, open one. « Travailler » also changes a file
+ * **in that folder** — Rust puts the folder inside the permission rule itself,
+ * which is the only thing that keeps a write in it. Running a command is a
+ * third rung with an approval in front of it, and it is not built yet.
+ *
+ * Rust checks the folder again on every turn, so one that moves or disappears
+ * is simply not used, and it reads the rung from the settings rather than from
+ * this page: what a webview sends is never what grants anything.
  */
 function agentFolderSection(): HTMLElement {
   const input = h("input", {
@@ -691,15 +696,31 @@ function agentFolderSection(): HTMLElement {
   };
   input.addEventListener("input", () => void judge(input.value));
 
-  const store = async (value: string | null) => {
+  // The rung. A value this version does not know means « Regarder » on the
+  // Rust side too, so an old settings file grants the least rather than the
+  // most.
+  const mode = h("select", { style: "flex:0 1 auto" }) as HTMLSelectElement;
+  for (const [value, label] of [
+    ["look", t("Look: find, search and read")],
+    ["work", t("Work: and change a file in this folder")],
+  ]) {
+    mode.append(h("option", { value, text: label }));
+  }
+  mode.value = settings.agentMode === "work" ? "work" : "look";
+
+  const store = async (value: string | null, rung = mode.value) => {
     try {
-      await Bridge.saveSettings({ ...settings, agentDir: value });
+      await Bridge.saveSettings({ ...settings, agentDir: value, agentMode: rung });
       settings.agentDir = value;
+      settings.agentMode = rung;
       dotEl.style.background = value ? "#22c55e" : "#f4505e";
     } catch {
       dotEl.style.background = "#f5a524";
     }
   };
+  // Changing the rung saves at once: a folder already chosen should not have
+  // to be typed again to change what may happen in it.
+  mode.addEventListener("change", () => void store(settings.agentDir ?? null, mode.value));
   saveBtn.addEventListener("click", () => {
     const value = input.value.trim();
     if (!value || why.textContent) return;
@@ -715,12 +736,13 @@ function agentFolderSection(): HTMLElement {
   return h(
     "section",
     {},
-    h("h2", {}, statusDot(Boolean(settings.agentDir)), h("span", { text: t("What Plume may look at") })),
+    h("h2", {}, statusDot(Boolean(settings.agentDir)), h("span", { text: t("What Plume may do") })),
     h("div", {
       class: "hint",
-      text: t("One folder Plume can find, search and read files in, to answer about your own work. It never writes anything and never runs a command. Leave it empty and it sees nothing but the files you drop on the island."),
+      text: t("One folder Plume may work in, to answer about your own work — and change a file in it when you let it. It never runs a command. Leave the folder empty and it sees nothing but what you drop on the island."),
     }),
     h("div", { class: "row" }, input, saveBtn, clearBtn, dotEl),
+    h("div", { class: "row" }, mode),
     why,
   );
 }

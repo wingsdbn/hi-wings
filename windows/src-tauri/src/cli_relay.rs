@@ -503,10 +503,21 @@ pub async fn send(
         // here writes a file or runs a command. Dropping a file keeps the
         // narrower leash it already had — that turn is about that one file.
         let looking = (!reads_file).then(crate::agent_scope::allowed).flatten();
+        // Which rung the user picked, and it only means anything with a folder
+        // in hand: « Regarder » finds, searches and reads; « Travailler » also
+        // changes a file **in that folder**, which the rule below is what
+        // actually enforces.
+        let mode = crate::agent_scope::mode();
         let tools: &[&str] = match (reads_file, looking.is_some()) {
             (true, _) => &["Read"],
-            (false, true) => crate::agent_scope::LOOK,
+            (false, true) => mode.tools(),
             (false, false) => &["WebSearch", "WebFetch"],
+        };
+        // Empty for every run that only reads: the rules are then the names
+        // above, as they have always been.
+        let allow: Vec<String> = match &looking {
+            Some(dir) if !reads_file => mode.rules(dir),
+            _ => Vec::new(),
         };
         let read_dir = match (&looking, reads_file) {
             (Some(dir), _) => Some(dir.as_path()),
@@ -514,7 +525,9 @@ pub async fn send(
             (None, false) => None,
         };
         if let Some(dir) = read_dir.filter(|_| looking.is_some()) {
-            crate::log::line(format!("agent: looking in {}", dir.display()));
+            // What may happen, and where, in the log while it happens: the
+            // folder is never a guess, and neither is the rung.
+            crate::log::line(format!("agent: {} in {}", mode.verb(), dir.display()));
         }
         let prompt = claude_code::chat_prompt(&turn.history, turn.first, context.as_ref(), &query);
         claude_code::ask(&claude_code::Request {
@@ -522,6 +535,7 @@ pub async fn send(
             system: &system,
             prompt: &prompt,
             tools,
+            allow: &allow,
             read_dir,
             // Stand in the folder the user gave, so "here" means their
             // project rather than an empty folder of ours.

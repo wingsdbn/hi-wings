@@ -35,8 +35,24 @@ pub struct Request<'a> {
     pub model: &'a str,
     pub system: &'a str,
     pub prompt: &'a str,
-    /// Built-in tools the run may use; none at all when empty.
+    /// Built-in tools the run may use; none at all when empty. Bare names:
+    /// this is the set that exists, not what is permitted.
     pub tools: &'a [&'a str],
+    /// The permission rules, when they are not simply "whatever `tools`
+    /// names". A rule may carry a path — `Write(C:/repos/x/**)` — and that is
+    /// the only thing that confines a writing run to one folder.
+    ///
+    /// Measured on the installed CLI, 2 December 2026, because the design
+    /// depended on it: `--allowedTools Write` together with `--add-dir` does
+    /// **not** keep a write inside the folder. The run overwrote a file one
+    /// level above it and said so. With `Write(<dir>/**)` the same attempt is
+    /// refused and a write inside still goes through. The path has to be a
+    /// Windows path with forward slashes (`C:/Users/…`): a backslash path does
+    /// not match, and neither does a `/c/Users/…` one.
+    ///
+    /// Empty means the rules are the names in `tools`, which is what every run
+    /// that only reads wants.
+    pub allow: &'a [String],
     /// A folder the run may read from, besides its own.
     pub read_dir: Option<&'a Path>,
     /// Where the run starts. None puts it in hi-wings's own empty relay
@@ -127,7 +143,12 @@ fn args(request: &Request<'_>) -> Vec<OsString> {
     out.push(request.tools.join(",").into());
     if !request.tools.is_empty() {
         out.push("--allowedTools".into());
-        out.push(request.tools.join(",").into());
+        let rules: String = if request.allow.is_empty() {
+            request.tools.join(",")
+        } else {
+            request.allow.join(",")
+        };
+        out.push(rules.into());
     }
     if let Some(dir) = request.read_dir {
         out.push("--add-dir".into());
@@ -136,6 +157,12 @@ fn args(request: &Request<'_>) -> Vec<OsString> {
     for flag in ["--setting-sources", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands"] {
         out.push(flag.into());
     }
+    // Nobody is there to answer a permission prompt: this run has no console
+    // and no host. `none` makes anything that would ask be refused instead,
+    // which is why a rule with a path is a real boundary — without it the
+    // prompt would be the boundary, and there is nobody to answer it.
+    out.push("--permission-prompts".into());
+    out.push("none".into());
     out
 }
 
@@ -196,6 +223,7 @@ mod tests {
             system: "sys",
             prompt: "hi",
             tools: &[],
+            allow: &[],
             read_dir: None,
             work_dir: None,
             timeout: Duration::from_secs(1),
@@ -219,6 +247,32 @@ mod tests {
         assert_eq!(a[allowed + 1], "WebSearch,Read");
         let dir = a.iter().position(|x| x == "--add-dir").unwrap();
         assert_eq!(a[dir + 1], "/tmp/inbox");
+        // Nobody can answer a prompt, so anything that would ask is refused.
+        let prompts = a.iter().position(|x| x == "--permission-prompts").unwrap();
+        assert_eq!(a[prompts + 1], "none");
+    }
+
+    #[test]
+    fn a_rule_with_a_path_is_what_goes_to_allowed_tools_when_there_is_one() {
+        // The names and the rules are two different things, and conflating
+        // them is what let a writing run out of its folder: `--tools` says
+        // what exists, `--allowedTools` says what is permitted, and only the
+        // second can carry a path. Measured against the installed CLI.
+        let rules = ["Read".to_string(), "Write(C:/repos/x/**)".to_string()];
+        let request = Request {
+            model: "claude-x",
+            system: "sys",
+            prompt: "hi",
+            tools: &["Read", "Write"],
+            allow: &rules,
+            read_dir: None,
+            work_dir: None,
+            timeout: Duration::from_secs(1),
+        };
+        let a = strings(&args(&request));
+        assert_eq!(a[8], "Read,Write", "--tools takes bare names");
+        let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
+        assert_eq!(a[allowed + 1], "Read,Write(C:/repos/x/**)");
     }
 
     #[test]
