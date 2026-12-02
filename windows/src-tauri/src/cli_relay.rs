@@ -70,6 +70,12 @@ fn gate_config() -> Option<std::path::PathBuf> {
         crate::log::line("agent: no relay installed, so no card can be shown".to_string());
         return None;
     }
+    // An older CLI cannot be told where to ask. Without that flag the top rung
+    // has nowhere to send a card, so the turn falls back to the rung below it.
+    if !claude_code::supports("--permission-prompt-tool") {
+        crate::log::line("agent: this Claude Code cannot ask, so the turn only works in the folder".to_string());
+        return None;
+    }
     let dir = settings::local_dir().join("relay");
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join("plume-gate.json");

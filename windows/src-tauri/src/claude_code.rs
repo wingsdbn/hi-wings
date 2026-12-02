@@ -13,6 +13,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -87,6 +88,26 @@ pub fn available() -> bool {
     exe().is_some()
 }
 
+/// Whether the installed CLI knows a flag, read once from its own `--help`.
+///
+/// Two installs can sit side by side — an older `~/.local/bin/claude.exe` and
+/// a newer npm one — and `exe()` takes whichever comes first, so "the CLI has
+/// this flag" is not something to assume. Measured on 3 December 2026: 2.1.92
+/// lists only `--permission-mode`, and passing it `--permission-prompts` made
+/// every single turn fail with `unknown option '--permission-prompts'`.
+/// A flag that is not there is simply not sent.
+pub fn supports(flag: &str) -> bool {
+    static HELP: OnceLock<String> = OnceLock::new();
+    HELP.get_or_init(|| {
+        let Some(exe) = exe() else { return String::new() };
+        let mut cmd = std::process::Command::new(exe);
+        cmd.arg("--help");
+        platform::no_console(&mut cmd);
+        cmd.output().map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default()
+    })
+    .contains(flag)
+}
+
 /// The models offered in the picker when Claude Code answers.
 pub fn models() -> Vec<ModelInfo> {
     MODELS.iter().map(|(id, label)| ModelInfo { id: (*id).into(), label: (*label).into() }).collect()
@@ -102,7 +123,7 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
     std::fs::create_dir_all(&workdir).map_err(|e| e.to_string())?;
 
     let mut cmd = tokio::process::Command::new(&exe);
-    cmd.args(args(request))
+    cmd.args(args(request, supports("--permission-prompts")))
         .current_dir(&workdir)
         .env_remove("CLAUDECODE")
         .stdin(Stdio::piped())
@@ -139,7 +160,7 @@ pub async fn ask(request: &Request<'_>) -> Result<String, String> {
     })
 }
 
-fn args(request: &Request<'_>) -> Vec<OsString> {
+fn args(request: &Request<'_>, seal: bool) -> Vec<OsString> {
     let mut out: Vec<OsString> = [
         "-p",
         "--output-format",
@@ -193,10 +214,16 @@ fn args(request: &Request<'_>) -> Vec<OsString> {
         // refused instead, which is why a rule with a path is a real
         // boundary -- without it the prompt would be the boundary, and there
         // is nobody to answer it.
-        None => {
+        //
+        // An older CLI has no such flag, and sending it one fails the whole
+        // turn. Measured on 2.1.92: a call outside the rules is refused there
+        // anyway ("blocked pending your permission", and the file stayed
+        // unwritten), so the boundary holds without the seal.
+        None if seal => {
             out.push("--permission-prompts".into());
             out.push("none".into());
         }
+        None => {}
     }
     out
 }
@@ -264,7 +291,7 @@ mod tests {
             work_dir: None,
             timeout: Duration::from_secs(1),
         };
-        let a = strings(&args(&request));
+        let a = strings(&args(&request, true));
         assert_eq!(&a[..7], ["-p", "--output-format", "json", "--model", "claude-x", "--system-prompt", "sys"]);
         // No names, so no `--tools` at all: an empty list would have been a
         // grant of nothing, which is not the same as asking for nothing.
@@ -279,7 +306,7 @@ mod tests {
 
         let inbox = PathBuf::from("/tmp/inbox");
         let request = Request { tools: &["WebSearch", "Read"], read_dir: Some(&inbox), ..request };
-        let a = strings(&args(&request));
+        let a = strings(&args(&request, true));
         let named = a.iter().position(|x| x == "--tools").unwrap();
         assert_eq!(a[named + 1], "WebSearch,Read");
         let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
@@ -309,7 +336,7 @@ mod tests {
             work_dir: None,
             timeout: Duration::from_secs(1),
         };
-        let a = strings(&args(&request));
+        let a = strings(&args(&request, true));
         let named = a.iter().position(|x| x == "--tools").unwrap();
         assert_eq!(a[named + 1], "Read,Write", "--tools takes bare names");
         let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
@@ -335,7 +362,7 @@ mod tests {
             work_dir: None,
             timeout: Duration::from_secs(1),
         };
-        let a = strings(&args(&request));
+        let a = strings(&args(&request, true));
         assert!(!a.contains(&"--tools".to_string()), "a name there would skip the card");
         let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
         assert_eq!(a[allowed + 1], "Read,Write(C:/repos/x/**)");
@@ -348,6 +375,30 @@ mod tests {
         // The sealed run's refusal would make the card pointless: there is
         // somebody to ask now.
         assert!(!a.contains(&"--permission-prompts".to_string()));
+    }
+
+    #[test]
+    fn a_cli_without_the_seal_flag_is_not_sent_it() {
+        // One unknown flag fails the whole turn, and David had two installs:
+        // 2.1.92 first on PATH, 2.1.319 in npm. Every chat turn answered
+        // "unknown option '--permission-prompts'" until the flag was asked
+        // for instead of assumed.
+        let request = Request {
+            model: "claude-x",
+            system: "sys",
+            prompt: "hi",
+            tools: &["Read"],
+            allow: &[],
+            gate: None,
+            read_dir: None,
+            work_dir: None,
+            timeout: Duration::from_secs(1),
+        };
+        let a = strings(&args(&request, false));
+        assert!(!a.contains(&"--permission-prompts".to_string()));
+        // What does the confining is the rule, and that is still there.
+        let allowed = a.iter().position(|x| x == "--allowedTools").unwrap();
+        assert_eq!(a[allowed + 1], "Read");
     }
 
     #[test]
