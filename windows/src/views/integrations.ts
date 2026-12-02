@@ -374,6 +374,18 @@ function calcomCard(openDetail: () => void): HTMLElement {
 // ── Études ────────────────────────────────────────────────────────────────────
 
 const ETUDES = "integration_etudes";
+
+/**
+ * « Synchronise now »: what the button is doing, kept outside the card because
+ * the card is redrawn on every notify and a local flag would be lost the first
+ * time anything else changed. A run takes minutes, not a moment.
+ *
+ * `refused` is Rust saying it is too soon — StudyHub rounds every two hours on
+ * its own and a user-asked run is capped at one per ten minutes — and the
+ * button says « just now » instead of pretending to work.
+ */
+let syncing = false;
+let refused = false;
 const ETUDES_COLOUR = "#7A5AF8";
 const EXAM_COLOUR = "#E0564E";
 
@@ -484,11 +496,31 @@ export function etudesCard(): HTMLElement {
   // StudyHub, which opens Edge and lets them sign in themselves.
   const value = get(ETUDES).stale;
   const stale = (Array.isArray(value) ? value : []).filter((site): site is string => typeof site === "string");
+  const actions = h("div", { class: "int-actions" });
   if (stale.length > 0) {
     rows.append(etudesRow(EXAM_COLOUR, null, `${t("Session expired")} · ${stale.join(", ")}`));
-    card.append(h("div", { class: "int-actions" },
-      h("button", { class: "link-btn", text: t("Sign in again"), onclick: () => void Bridge.etudesLogin() })));
+    actions.append(h("button", { class: "link-btn", text: t("Sign in again"), onclick: () => void Bridge.etudesLogin() }));
   }
+  // StudyHub rounds the sites every two hours. This is for the minute after
+  // handing something in, when waiting for the next round is the wrong answer.
+  const sync = h("button", {
+    class: "link-btn sync-btn",
+    text: syncing ? t("Synchronising…") : refused ? t("just now") : t("Synchronise now"),
+    onclick: () => {
+      if (syncing) return;
+      syncing = true;
+      refused = false;
+      State.notify();
+      void Bridge.etudesSync().then((ran) => {
+        syncing = false;
+        refused = ran === false;
+        State.notify();
+      });
+    },
+  });
+  if (syncing) sync.setAttribute("disabled", "");
+  actions.append(sync);
+  card.append(actions);
   if (news.length > 0) {
     const recent = h("div", { class: "int-rows tight" }, h("div", { class: "int-empty", text: t("Recently") }));
     for (const item of news.slice(0, 5)) {

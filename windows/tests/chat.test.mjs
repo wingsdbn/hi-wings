@@ -495,7 +495,9 @@ test("the side panel belongs to the full screen and holds nothing when closed", 
   assert.equal(view.el.find(".int-card").length, 1);
 
   // Études brings its ★ cards with it: the pill's own block, not a second one.
-  const links = () => view.el.find(".link-btn");
+  // « Synchronise now » sits in the same card and is not one of them.
+  assert.equal(view.el.find(".sync-btn").length, 1, "Synchronise now");
+  const links = () => view.el.find(".link-btn").filter((b) => !b.classList.contains("sync-btn"));
   assert.equal(links().length, 1, "See");
   links()[0].fire("click");
   assert.equal(links().length, 3, "Easy, Medium, Hard");

@@ -683,13 +683,50 @@ pub async fn review(card: i64, grade: i64) {
     let _ = script(&["revue", &card, &grade], TIMEOUT).await;
 }
 
+/// How often a user-asked synchronisation may actually run.
+///
+/// StudyHub synchronises itself every two hours. This is for the moment the
+/// user has just handed something in on a site and wants the card to catch up,
+/// not a second scheduler — and each run walks four sites with a browser under
+/// their own saved session. Ten minutes is the ceiling the cahier sets.
+const SYNC_EVERY: Duration = Duration::from_secs(600);
+
+/// A synchronisation is minutes of work, not the twenty seconds a read takes:
+/// four sites, each with a browser, on a 2017 machine.
+const SYNC_LIMIT: Duration = Duration::from_secs(300);
+
+/// « Synchronise now », from the island's Études card: `studyhub.py sync`.
+///
+/// `false` means it was refused for being too soon, which the card says rather
+/// than pretending to work. The ceiling lives here and not in the page because
+/// a page can be reloaded, and because two windows share this one count.
+///
+/// Nothing is written to `studyhub.db` by hi-wings here either: StudyHub's own
+/// program does the whole of it, hidden, with its own sessions. The card
+/// refreshes on its own afterwards — the next read sees a database whose
+/// modification time has changed.
+pub async fn sync() -> bool {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap();
+        if last.is_some_and(|then| then.elapsed() < SYNC_EVERY) {
+            return false;
+        }
+        *last = Some(Instant::now());
+    }
+    crate::log::line("etudes: synchronising, asked for".to_string());
+    script(&["sync"], SYNC_LIMIT).await.is_some()
+}
+
 // ── The chat's Études switch ─────────────────────────────────────────────────
 //
-// The chat has no tool-use loop: local_chat.rs is an OpenAI-compatible stream
-// of tokens and nothing more, and the relay in front of it carries no tool
-// calls either. So Études does what Mail does — it looks things up before the
-// model is asked and puts what it found under the question. The model never
-// chooses to search; the search has already happened.
+// Études looks things up before the model is asked and puts what it found
+// under the question, the way Mail does. The chat has a tool-use loop now
+// (chat.rs::with_tools) and three Études tools to go with it, so a model that
+// takes them searches for itself — but this stayed, because it is what answers
+// when one will not: a small local model that ignores the `tools` field still
+// gets the extracts, and the user still gets an answer out of their own
+// documents rather than an apology.
 
 /// About how much of StudyHub's answer rides under the question. Roughly eight
 /// thousand characters: a dozen extracts with their citations, and still room

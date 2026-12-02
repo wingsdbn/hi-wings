@@ -5206,6 +5206,36 @@
       "ko": "제공업체나 모델 바꾸기",
       "ja": "プロバイダまたはモデルを切り替え"
     },
+    "Synchronise now": {
+      "zh-Hans": "立即同步",
+      "hi": "अभी सिंक करें",
+      "es": "Sincronizar ahora",
+      "ar": "مزامنة الآن",
+      "fr": "Synchroniser maintenant",
+      "bn": "এখनই সিঙ্ক করুন",
+      "pt-BR": "Sincronizar agora",
+      "ru": "Синхронизировать сейчас",
+      "id": "Sinkronkan sekarang",
+      "de": "Jetzt synchronisieren",
+      "tr": "Şimdi eşitle",
+      "ko": "지금 동기화",
+      "ja": "今すじ同期"
+    },
+    "Synchronising…": {
+      "zh-Hans": "正在同步…",
+      "hi": "सिंक हो रहा है…",
+      "es": "Sincronizando…",
+      "ar": "جارٍ المزامنة…",
+      "fr": "Synchronisation…",
+      "bn": "সিঙ্ক হজ্ছে…",
+      "pt-BR": "Sincronizando…",
+      "ru": "Синхронизация…",
+      "id": "Menyinkronkan…",
+      "de": "Synchronisieren…",
+      "tr": "Eşitleniyor…",
+      "ko": "동기화 중…",
+      "ja": "同期中…"
+    },
     "System default": {
       "zh-Hans": "系统默认",
       "hi": "सिस्टम डिफ़ॉल्ट",
