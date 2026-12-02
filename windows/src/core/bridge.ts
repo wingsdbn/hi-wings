@@ -417,6 +417,13 @@ export const Bridge = {
     callOrThrow<{ text: string }>("chat_send", { query, context, mail }),
   chatReset: () => call<void>("chat_reset"),
   /**
+   * The files a question may carry, for the `@` menu in the composer: the
+   * island's own copies of what was dropped on it, newest first. Rust reads
+   * them through the same check it applies when the turn is sent, so the menu
+   * cannot offer a file the turn would refuse.
+   */
+  chatFiles: () => call<{ name: string; path: string }[]>("chat_files"),
+  /**
    * The models a provider offers, for the picker in the chat view. Rust asks
    * the provider only when it has a key (or a server address).
    */

@@ -70,6 +70,11 @@ export interface ChatMessage {
    * (src-tauri/src/chat.rs), so it is the seam a provider that acts plugs into.
    */
   tools?: ToolCall[];
+  /**
+   * Escape stopped this answer part-way. What had arrived is kept — it is
+   * still an answer — and the view says it was cut short.
+   */
+  stopped?: boolean;
 }
 
 export type PromptContext =

@@ -136,22 +136,202 @@ test("a local answer streams into one reply, then the finished text replaces it"
   assert.ok(!$(".model-btn").disabled);
 });
 
-test("once the answer is in, the field takes the focus back, enabled", async () => {
+test("the field stays usable mid-answer and takes the focus back after it", async () => {
   let finish;
   answers.chat_send = () => new Promise((resolve) => (finish = resolve));
   const input = $(".chat-input");
   const focused = [];
-  input.focus = () => focused.push(input.disabled ? "disabled" : "enabled");
+  input.focus = () => focused.push(true);
   input.value = "hello";
   $(".send-btn").fire("click");
   await flush();
-  view.sync(); // mid-answer: the field is disabled
-  assert.ok(input.disabled);
+  view.sync(); // mid-answer: typing on is what makes the queue possible
+  assert.ok(!input.disabled);
 
   finish({ text: "Hi!" });
   await flush(); // no sync yet: in the island it runs on the next frame
-  assert.equal(input.disabled, false);
-  assert.deepEqual(focused, ["enabled"]);
+  assert.ok(!input.disabled);
+  assert.deepEqual(focused, [true]);
+});
+
+// ── The queue, Escape, and the menus ─────────────────────────────────────────
+
+const type = (text) => {
+  const input = $(".chat-input");
+  input.value = text;
+  input.selectionStart = text.length;
+  input.fire("input");
+  return input;
+};
+const press = (key, extra) => $(".chat-input").fire("keydown", { key, shiftKey: false, ...extra });
+
+test("a question typed while the model answers waits its turn, then goes", async () => {
+  const finishers = [];
+  answers.chat_send = () => new Promise((resolve) => finishers.push(resolve));
+  type("first");
+  press("Enter");
+  await flush();
+  type("second");
+  press("Enter");
+  await flush();
+  // Still one turn out; the second is visibly waiting and nothing was lost.
+  assert.equal(sent("chat_send").length, 1);
+  assert.deepEqual(view.el.find(".queued-text").map((q) => q.textContent), ["second"]);
+  assert.equal($(".chat-input").value, "");
+
+  finishers[0]({ text: "one" });
+  await flush();
+  await flush();
+  assert.equal(sent("chat_send").length, 2);
+  assert.equal(sent("chat_send")[1].query, "second");
+  assert.deepEqual(view.el.find(".queued-text"), []);
+  finishers[1]({ text: "two" });
+  await flush();
+  view.sync();
+  assert.deepEqual(State.chatHistory.map((m) => m.content), ["first", "one", "second", "two"]);
+});
+
+test("a waiting question can be taken back out of the queue", async () => {
+  answers.chat_send = () => new Promise(() => {});
+  type("first");
+  press("Enter");
+  await flush();
+  type("second");
+  press("Enter");
+  await flush();
+  assert.equal(view.el.find(".queued").length, 1);
+  view.el.find(".queued-drop")[0].fire("click");
+  assert.deepEqual(view.el.find(".queued"), []);
+});
+
+test("Escape stops the answer, keeps what arrived, and never touches the draft", async () => {
+  answers.chat_send = () => new Promise(() => {}); // never answers
+  type("why");
+  press("Enter");
+  await flush();
+  view.sync();
+  emit("chat-delta", "Because");
+  type("my next thought"); // typed while the answer was coming
+
+  const event = press("Escape");
+  assert.ok(event.defaultPrevented);
+  assert.equal($(".chat-input").value, "my next thought", "the draft survives the stop");
+  view.sync();
+  const last = State.chatHistory[State.chatHistory.length - 1];
+  assert.equal(last.role, "assistant");
+  assert.equal(last.content, "Because");
+  assert.ok(last.stopped);
+  assert.equal(view.el.find(".reply-stopped").length, 1);
+  assert.equal($(".typing"), null);
+  // And the next question goes straight out rather than queueing behind a
+  // turn nobody is waiting for any more.
+  press("Enter");
+  await flush();
+  assert.equal(sent("chat_send").length, 2);
+});
+
+test("an answer that lands after Escape is dropped", async () => {
+  let finish;
+  answers.chat_send = () => new Promise((resolve) => (finish = resolve));
+  type("why");
+  press("Enter");
+  await flush();
+  press("Escape");
+  finish({ text: "too late" });
+  await flush();
+  assert.equal(State.chatHistory.filter((m) => m.content === "too late").length, 0);
+});
+
+test("the arrows walk one's own messages when the field is empty", async () => {
+  answers.chat_send = () => Promise.resolve({ text: "ok" });
+  type("one");
+  press("Enter");
+  await flush();
+  type("two");
+  press("Enter");
+  await flush();
+  const input = type("");
+  press("ArrowUp");
+  assert.equal(input.value, "two");
+  press("ArrowUp");
+  assert.equal(input.value, "one");
+  press("ArrowUp");
+  assert.equal(input.value, "one", "the oldest holds");
+  press("ArrowDown");
+  assert.equal(input.value, "two");
+  press("ArrowDown");
+  assert.equal(input.value, "", "back to the draft");
+});
+
+test("the slash menu filters as it is typed and Enter runs the command", () => {
+  type("/");
+  assert.deepEqual(view.el.find(".cmd-label").map((r) => r.textContent), ["/clear", "/model", "/fullscreen"]);
+  type("/f");
+  assert.deepEqual(view.el.find(".cmd-label").map((r) => r.textContent), ["/fullscreen"]);
+  assert.equal(State.chatFull, false);
+  press("Enter");
+  assert.equal(State.chatFull, true);
+  assert.deepEqual(view.el.find(".cmd-row"), []);
+  assert.equal($(".chat-input").value, "");
+  State.chatFull = false;
+});
+
+test("Escape closes the menu instead of sending anything", () => {
+  type("/cl");
+  assert.equal(view.el.find(".cmd-row").length, 1);
+  press("Escape");
+  assert.deepEqual(view.el.find(".cmd-row"), []);
+  assert.equal($(".chat-input").value, "/cl", "the text is left alone");
+});
+
+test("/clear empties the conversation here and in Rust", async () => {
+  answers.chat_send = () => Promise.resolve({ text: "ok" });
+  type("hello");
+  press("Enter");
+  await flush();
+  assert.equal(State.chatHistory.length, 2);
+  type("/clear");
+  press("Enter");
+  await flush();
+  assert.deepEqual(State.chatHistory, []);
+  assert.equal(sent("chat_reset").length, 1);
+  view.sync();
+  assert.deepEqual(view.el.find(".chat-row"), []);
+});
+
+test("an @ mention offers the island's files and sends the one picked with the turn", async () => {
+  answers.chat_files = [
+    { name: "notes.md", path: "C:/inbox/notes.md" },
+    { name: "shot.png", path: "C:/inbox/shot.png" },
+  ];
+  answers.chat_send = () => Promise.resolve({ text: "ok" });
+  type("look at @");
+  await flush();
+  assert.deepEqual(view.el.find(".cmd-label").map((r) => r.textContent), ["notes.md", "shot.png"]);
+  type("look at @sh");
+  await flush();
+  assert.deepEqual(view.el.find(".cmd-label").map((r) => r.textContent), ["shot.png"]);
+
+  press("Tab");
+  assert.equal($(".chat-input").value, "look at @shot.png ");
+  view.sync();
+  assert.equal($(".chip").textContent, "shot.png");
+
+  press("Enter");
+  await flush();
+  assert.deepEqual(sent("chat_send")[0].context, { kind: "file", name: "shot.png", path: "C:/inbox/shot.png" });
+  // Consumed: the next question carries nothing.
+  type("and now?");
+  press("Enter");
+  await flush();
+  assert.equal(sent("chat_send")[1].context, null);
+});
+
+test("no file is asked for until an @ is typed", async () => {
+  type("plume@example.com");
+  await flush();
+  assert.deepEqual(sent("chat_files"), []);
+  assert.deepEqual(view.el.find(".cmd-row"), []);
 });
 
 test("a failed answer leaves the chat for the note without taking the focus", async () => {

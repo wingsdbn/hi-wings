@@ -10,6 +10,10 @@ import { h, svg, clear } from "./dom";
 import { ICONS } from "./icons";
 import { copyControl, renderMarkdown, streamMarkdown } from "./markdown";
 import { BODY_LINES, capLines, restLines, toolLabel, type ToolCall } from "../core/tools";
+import {
+  applyMention, composerAction, dropQueued, matchCommands, matchFiles, mentionQuery, moveHighlight,
+  nextInQueue, queued, recallIndex, slashQuery, type MentionFile,
+} from "../core/composer";
 import { arrived, resumed, scrolled, type FollowState, FOLLOWING } from "../core/follow";
 import { Bridge, onEvent, type ChatContext, type ModelInfo } from "../core/bridge";
 import {
@@ -101,6 +105,8 @@ function bubble(message: ChatMessage): HTMLElement {
   const { prose, plan } = splitPlan(message.content);
   renderMarkdown(reply, prose);
   if (plan) reply.append(mailPlanCard(`chat-${message.id}-${message.content.length}`, "", message.content));
+  // Stopped by Escape: say so, under whatever had arrived.
+  if (message.stopped) reply.append(h("div", { class: "reply-stopped", text: t("Cancelled") }));
   if (!message.tools?.length) return h("div", { class: "chat-row" }, reply);
   // What the answer did, above what it says.
   return h("div", { class: "chat-row" }, h("div", { class: "reply-stack" }, ...message.tools.map(toolRow), reply));
@@ -295,6 +301,10 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   }) as HTMLTextAreaElement;
   const send = h("button", { class: "send-btn", title: tl(STRINGS.send) }, svg(ICONS.arrowUp, 11));
   const bar = h("div", { class: "chat-bar" }, input, send);
+  // What is waiting to be sent, and the `/` or `@` menu, both directly above
+  // the composer: the two things that answer "what happens when I press Enter".
+  const queueRow = h("div", { class: "queue-row" });
+  const menu = h("div", { class: "cmd-menu" });
 
   const modelDot = h("i", { class: "model-dot" });
   const modelName = h("span", { class: "model-name" });
@@ -332,7 +342,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     drawModelButton();
   });
   // The pill floats over the transcript, so the two share a positioned box.
-  body.append(chipRow, h("div", { class: "chat-scroll" }, log, jump), picker.el, modelRow, bar);
+  body.append(chipRow, h("div", { class: "chat-scroll" }, log, jump), picker.el, queueRow, modelRow, menu, bar);
   void loadSubscriptions().then(() => drawModelButton());
 
   const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body));
@@ -354,6 +364,29 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   let shown = 0;
   /** The answer so far, and the frame that will show it (null = none asked for). */
   let pendingText: string | null = null;
+  /** The streamed answer as text, so an interrupted turn can keep what arrived. */
+  let streamed = "";
+
+  // ── The composer ────────────────────────────────────────────────────────────
+
+  /** Questions typed while an answer was coming, in the order they were sent. */
+  let queue: string[] = [];
+  /** Which earlier message of one's own is in the field; null is the live draft. */
+  let recallAt: number | null = null;
+  /** The draft the recall put aside, given back on the way down past the newest. */
+  let savedDraft = "";
+  /** A file an `@` mention attached: it rides with the next question. */
+  let attached: MentionFile | null = null;
+  /** What the `@` menu offers, and whether this mention has asked for it yet. */
+  let files: MentionFile[] = [];
+  let filesAsked = false;
+  /** The turn being awaited, and the one Escape abandoned. */
+  let turnId = 0;
+  let stopped = -1;
+  /** Which menu is open, what is in it, and the highlighted row. */
+  let menuKind: "slash" | "mention" | null = null;
+  let menuRows: { label: string; hint: string; run: () => void }[] = [];
+  let menuAt = 0;
 
   /** Rides the bottom while following; the pill says what was missed otherwise. */
   function stick() {
@@ -412,18 +445,57 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
         shown++;
         follow = arrived(follow);
       }
+      streamed = ready;
       streamMarkdown(live, splitPlan(ready).prose);
       stick();
     });
   });
 
-  async function submit() {
+  // ── Sending, and the queue behind it ────────────────────────────────────────
+
+  /**
+   * One question goes out, or joins the queue when an answer is still coming.
+   * Nothing typed is ever lost: the field is never disabled, and what it held
+   * is either sent or waiting in a row above it.
+   */
+  function submit() {
     const query = input.value.trim();
-    if (!query || sending) return;
+    if (!query) return;
     if (picker.isOpen) picker.close();
+    closeMenu();
     input.value = "";
+    recallAt = null;
+    savedDraft = "";
     grow();
+    if (sending) {
+      queue = queued(queue, query);
+      drawQueue();
+      Sound.play("blip");
+      return;
+    }
+    void drain(query);
+  }
+
+  /** `query`, then whatever queued up while it was being answered. */
+  async function drain(query: string) {
+    let next: string | null = query;
+    while (next !== null) {
+      const id = await turn(next);
+      // Escape ended this run, and the queue went with it. Whatever was typed
+      // since belongs to the turn the user started after, not to this loop.
+      if (stopped === id) return;
+      const taken = nextInQueue(queue);
+      queue = taken.rest;
+      drawQueue();
+      next = taken.text;
+    }
+  }
+
+  /** One turn, start to finish; the id lets the caller see it was stopped. */
+  async function turn(query: string): Promise<number> {
+    const id = ++turnId;
     sending = true;
+    streamed = "";
     // Sending is the reader coming back: the view follows the answer again.
     follow = resumed();
     drawModelButton();
@@ -434,37 +506,217 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     State.notify();
     onHeightChange();
 
-    const file = State.droppedFile;
-    const context: ChatContext | null =
-      State.chatHistory.length === 1 && file ? { kind: "file", name: file.name, path: file.path } : null;
+    // A file the user attached on purpose (an `@` mention) rides with this
+    // question; a dropped file rides with the first one, as it always has.
+    // Rust checks the path again either way (chat.rs, checked_context).
+    const file = attached ?? (State.chatHistory.length === 1 ? State.droppedFile : null);
+    const context: ChatContext | null = file ? { kind: "file", name: file.name, path: file.path } : null;
+    attached = null;
 
     try {
       const reply = await Bridge.chatSend(query, context, MailChat.on && HOST_OS === "windows");
+      if (stopped === id) return id; // Escape got here first: the answer is dropped
       State.chatHistory.push({ id: nextId++, role: "assistant", content: reply.text });
       State.stateOverride = null;
       Sound.play("finish");
     } catch (err) {
+      if (stopped === id) return id;
       State.stateOverride = null;
       State.noteMessage = String(err).replace(/^Error:\s*/, "");
       State.view = "note";
       Sound.play("error");
     } finally {
-      sending = false;
-      live = null;
-      pendingText = null;
-      renderedCount = -1; // the finished answer replaces the streamed one
-      stale = true; // ...so that one redraw, and only that one, rebuilds the log
-      drawModelButton();
-      State.notify();
-      onHeightChange();
-      // Back to typing without a click. The field was disabled while the
-      // answer came, which took the focus away, and the sync that enables it
-      // again is a frame away: a disabled field can't take the focus.
-      if (State.view === "prompt") {
-        input.disabled = false;
-        input.focus();
+      if (stopped !== id) {
+        sending = false;
+        live = null;
+        pendingText = null;
+        renderedCount = -1; // the finished answer replaces the streamed one
+        stale = true; // ...so that one redraw, and only that one, rebuilds the log
+        drawModelButton();
+        State.notify();
+        onHeightChange();
+        if (State.view === "prompt") input.focus();
       }
     }
+    return id;
+  }
+
+  /**
+   * Escape while an answer is coming. What arrived is kept — a half-written
+   * answer is still an answer — and so is the draft in the field, which is the
+   * whole point: the key that stops the model must not take your text with it.
+   */
+  function interrupt() {
+    if (!sending) return;
+    stopped = turnId;
+    sending = false;
+    pendingText = null;
+    // The streamed row goes; the message that replaces it is drawn by the
+    // ordinary append, so the log is never rebuilt for a stop.
+    if (live) {
+      live.parentElement?.remove();
+      live = null;
+      shown = Math.max(0, shown - 1);
+    }
+    dots?.remove();
+    dots = null;
+    State.chatHistory.push({ id: nextId++, role: "assistant", content: streamed, stopped: true });
+    streamed = "";
+    queue = [];
+    drawQueue();
+    State.stateOverride = null;
+    renderedCount = -1;
+    drawModelButton();
+    Sound.play("pop");
+    State.notify();
+    onHeightChange();
+  }
+
+  /** What is waiting its turn, each row with the way to take it back out. */
+  function drawQueue() {
+    clear(queueRow);
+    queue.forEach((text, i) => {
+      queueRow.append(h(
+        "div",
+        { class: "queued" },
+        h("span", { class: "queued-text", text }),
+        h("button", {
+          class: "queued-drop",
+          title: tl("Cancel"),
+          onclick: () => {
+            queue = dropQueued(queue, i);
+            drawQueue();
+          },
+        }, svg(ICONS.xmark, 8, { stroke: 2.4 })),
+      ));
+    });
+  }
+
+  // ── Recall ──────────────────────────────────────────────────────────────────
+
+  /** Up and down through one's own earlier messages, as a shell does. */
+  function recall(step: -1 | 1) {
+    const mine = State.chatHistory.filter((m) => m.role === "user").map((m) => m.content);
+    const next = recallIndex(mine.length, recallAt, step);
+    if (next === recallAt) return;
+    if (recallAt === null) savedDraft = input.value;
+    recallAt = next;
+    input.value = next === null ? savedDraft : mine[next];
+    grow();
+  }
+
+  // ── The `/` and `@` menus ───────────────────────────────────────────────────
+
+  /** `/clear`, `/model`, `/fullscreen`: three commands, all of which work. */
+  function runCommand(id: string) {
+    closeMenu();
+    input.value = "";
+    grow();
+    if (id === "clear") {
+      queue = [];
+      drawQueue();
+      attached = null;
+      recallAt = null;
+      State.chatHistory = [];
+      void Bridge.chatReset();
+      renderedCount = -1;
+      shown = 0;
+      State.notify();
+      onHeightChange();
+      return;
+    }
+    if (id === "model") {
+      if (!sending && !picker.isOpen) picker.open();
+      return;
+    }
+    if (id === "fullscreen") State.toggleChatFull();
+  }
+
+  /** The chosen file's name into the text, and the file onto the next question. */
+  function pickFile(f: MentionFile) {
+    const caret = input.selectionStart ?? input.value.length;
+    const next = applyMention(input.value, caret, f.name);
+    input.value = next.text;
+    input.selectionStart = next.caret;
+    input.selectionEnd = next.caret;
+    attached = f;
+    closeMenu();
+    grow();
+    Sound.play("blip");
+  }
+
+  /**
+   * Which menu the text calls for, if any. `/` only at the start of the line,
+   * `@` on a word of its own (core/composer.ts decides, this only draws).
+   */
+  function refreshMenu() {
+    const text = input.value;
+    const slash = slashQuery(text);
+    if (slash !== null) {
+      const found = matchCommands(slash);
+      if (found.length) {
+        return showMenu("slash", found.map((c) => ({
+          label: `/${c.id}`, hint: t(c.label), run: () => runCommand(c.id),
+        })));
+      }
+    }
+    const mention = mentionQuery(text, input.selectionStart ?? text.length);
+    if (mention === null) {
+      filesAsked = false;
+      return closeMenu();
+    }
+    // Asked for once per mention, and never before one is typed: a chat
+    // nobody mentions a file in reads no folder at all.
+    if (!filesAsked) {
+      filesAsked = true;
+      void Bridge.chatFiles().then((list) => {
+        files = list ?? [];
+        if (filesAsked) refreshMenu();
+      });
+    }
+    const found = matchFiles(mention, files);
+    if (found.length) {
+      return showMenu("mention", found.map((f) => ({
+        label: f.name, hint: "", run: () => pickFile(f),
+      })));
+    }
+    closeMenu();
+  }
+
+  function showMenu(kind: "slash" | "mention", rows: typeof menuRows) {
+    const fresh = menuKind !== kind;
+    menuKind = kind;
+    menuRows = rows;
+    menuAt = fresh ? 0 : Math.min(menuAt, rows.length - 1);
+    drawMenu();
+  }
+
+  function closeMenu() {
+    if (menuKind === null && menu.childNodes.length === 0) return;
+    menuKind = null;
+    menuRows = [];
+    menuAt = 0;
+    clear(menu);
+  }
+
+  function drawMenu() {
+    clear(menu);
+    menuRows.forEach((row, i) => {
+      const item = h(
+        "button",
+        { class: i === menuAt ? "cmd-row on" : "cmd-row" },
+        svg(menuKind === "slash" ? ICONS.terminal : ICONS.doc, 10, { stroke: 1.9 }),
+        h("span", { class: "cmd-label", text: row.label }),
+        row.hint ? h("span", { class: "cmd-hint", text: row.hint }) : null,
+      );
+      item.addEventListener("click", () => row.run());
+      menu.append(item);
+    });
+  }
+
+  function moveMenu(step: -1 | 1) {
+    menuAt = moveHighlight(menuRows.length, menuAt, step);
+    drawMenu();
   }
 
   /** The field grows with the text, up to COMPOSER_MAX_LINES, then scrolls. */
@@ -474,21 +726,39 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     input.style.height = `${Math.min(wanted, COMPOSER_LINE_H * COMPOSER_MAX_LINES)}px`;
   }
 
-  send.addEventListener("click", () => void submit());
-  input.addEventListener("input", () => grow());
+  send.addEventListener("click", () => submit());
+  input.addEventListener("input", () => {
+    // Typing is leaving the history behind: the arrows go back to the caret.
+    recallAt = null;
+    grow();
+    refreshMenu();
+  });
   input.addEventListener("keydown", (e) => {
     const event = e as KeyboardEvent;
-    const key = event.key;
-    if (key === "Enter" && !event.shiftKey) {
-      e.preventDefault();
-      void submit();
-    } else if (key === "Escape" && picker.isOpen) {
-      e.preventDefault();
-      picker.close();
-    } else if (key === "Escape" && State.chatFull && !input.value) {
-      // Empty field: Escape reaches the island, which leaves full screen. With
-      // text in it, Escape must not close anything.
-      return;
+    const action = composerAction({
+      key: event.key,
+      shift: event.shiftKey,
+      menu: menuKind !== null && menuRows.length > 0,
+      picker: picker.isOpen,
+      empty: input.value.trim() === "",
+      recalling: recallAt !== null,
+      sending,
+      full: State.chatFull,
+    });
+    switch (action) {
+      case "send": e.preventDefault(); submit(); break;
+      case "menuPick": e.preventDefault(); menuRows[menuAt]?.run(); break;
+      case "menuUp": e.preventDefault(); moveMenu(-1); break;
+      case "menuDown": e.preventDefault(); moveMenu(1); break;
+      case "closeMenu": e.preventDefault(); closeMenu(); break;
+      case "closePicker": e.preventDefault(); picker.close(); break;
+      case "interrupt": e.preventDefault(); interrupt(); break;
+      case "recallUp": e.preventDefault(); recall(-1); break;
+      case "recallDown": e.preventDefault(); recall(1); break;
+      // Empty field in full screen: Escape reaches the island, which steps back
+      // to the panel. With text in it, Escape must not close anything.
+      case "leaveFullScreen": return;
+      case "newline": case "pass": break;
     }
     e.stopPropagation(); // Escape closes the island, not the chat
   });
@@ -496,7 +766,9 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   return {
     el,
     sync() {
-      const file = State.droppedFile;
+      // A file an `@` mention attached comes first: it is the one riding with
+      // the next question.
+      const file = attached ?? State.droppedFile;
       const wantChip = file?.name ?? "";
       if (chipRow.dataset.label !== wantChip) {
         chipRow.dataset.label = wantChip;
@@ -532,16 +804,20 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
         stick();
       }
 
-      // Leaving the chat folds the picker away.
-      if (State.view !== "prompt" && picker.isOpen) picker.close();
+      // Leaving the chat folds the picker and the menu away.
+      if (State.view !== "prompt") {
+        if (picker.isOpen) picker.close();
+        closeMenu();
+      }
       drawModelButton();
       // Nothing to copy before the first answer.
       copyLast.hidden = !State.chatHistory.some((m) => m.role === "assistant");
       fullBtn.replaceChildren(svg(State.chatFull ? ICONS.shrink : ICONS.expand, 12, { stroke: 1.9 }));
       fullBtn.title = t(State.chatFull ? STRINGS.leaveFullScreen : STRINGS.fullScreen);
 
+      // Never disabled, not even mid-answer: typing and sending while the model
+      // writes is the whole point of the queue.
       input.placeholder = t(State.chatHistory.length === 0 ? STRINGS.placeholderFirst : STRINGS.placeholderNext);
-      input.disabled = sending;
     },
     focus() {
       input.focus();

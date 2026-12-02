@@ -59,13 +59,19 @@ struct Conversation {
     native: Vec<Value>,
     /// `{"role", "content": text}` turns, the same whoever answered.
     plain: Vec<Value>,
+    /// The next turn carries its context even mid-conversation. The page only
+    /// sends a context when the user just attached one — a dropped file on the
+    /// first question, or an `@` mention on any of them — so what it asks for
+    /// is sent instead of being quietly dropped after the opening turn.
+    carry_context: bool,
 }
 
 /// What a provider needs to build one turn.
 pub struct Turn {
     epoch: u64,
     provider: String,
-    /// No earlier turn: the file or window context rides along with this one.
+    /// The file or window context rides along with this turn: it opens the
+    /// conversation, or the user attached the context to this question.
     pub first: bool,
     /// The earlier turns, in this provider's format.
     pub history: Vec<Value>,
@@ -78,6 +84,12 @@ impl Chat {
         *c = Conversation { epoch, ..Default::default() };
     }
 
+    /// The next turn carries whatever context comes with it, wherever it sits
+    /// in the conversation. Consumed by the next `begin`.
+    pub fn carry_context(&self) {
+        self.inner.lock().unwrap().carry_context = true;
+    }
+
     /// Starts a turn with `provider`, converting the history if another
     /// provider answered the previous turns.
     pub fn begin(&self, provider: &str) -> Turn {
@@ -86,10 +98,11 @@ impl Chat {
             c.native = c.plain.clone();
             c.owner = Some(provider.to_string());
         }
+        let carry = std::mem::take(&mut c.carry_context);
         Turn {
             epoch: c.epoch,
             provider: provider.to_string(),
-            first: c.plain.is_empty(),
+            first: carry || c.plain.is_empty(),
             history: c.native.clone(),
         }
     }
@@ -225,6 +238,38 @@ fn checked_context(context: ChatContext) -> Result<ChatContext, String> {
     }
 }
 
+/// The files a question may carry: hi-wings's own copies of what was dropped
+/// on the island, newest first, for the `@` menu in the composer. Read through
+/// the very check `checked_context` applies, so the menu can never offer a
+/// file the turn would then refuse.
+#[tauri::command]
+pub fn chat_files() -> Vec<ChatFile> {
+    let inbox = crate::files::inbox_dir();
+    let Ok(entries) = std::fs::read_dir(&inbox) else { return Vec::new() };
+    let mut out: Vec<(std::time::SystemTime, ChatFile)> = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !is_inside(&inbox, &path) {
+            continue;
+        }
+        let at = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+        out.push((at, ChatFile {
+            name: entry.file_name().to_string_lossy().to_string(),
+            path: path.to_string_lossy().to_string(),
+        }));
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().map(|(_, f)| f).collect()
+}
+
+/// One line of the `@` menu.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatFile {
+    pub name: String,
+    pub path: String,
+}
+
 /// True when `path` is a regular file directly inside `dir`, both resolved
 /// (no `..`, no symlink pointing out of it).
 fn is_inside(dir: &std::path::Path, path: &std::path::Path) -> bool {
@@ -263,6 +308,11 @@ async fn dispatch(
     context: Option<ChatContext>,
 ) -> Result<ChatReply, String> {
     let context = context.map(checked_context).transpose()?;
+    // The page attached something to this question on purpose: send it, even
+    // if the conversation is already under way.
+    if context.is_some() {
+        chat.carry_context();
+    }
     let provider = settings.chat_provider.as_str();
     let model = model_for(settings, provider);
     if cli_relay::uses_subscription(settings, provider) {
@@ -365,6 +415,21 @@ mod tests {
         assert!(!t.first);
         assert_eq!(t.history.len(), 2);
         assert!(t.history[0]["content"].is_array());
+    }
+
+    /// An `@` mention is attached to the question in front of you, not to the
+    /// one that opened the conversation: a context the page sends mid-chat has
+    /// to ride along, or the file the user picked silently never arrives.
+    #[test]
+    fn an_attached_context_rides_along_mid_conversation() {
+        let chat = Chat::default();
+        let t = chat.begin("anthropic");
+        chat.commit(&t, json!({"role":"user","content":"hi"}), json!({"role":"assistant","content":"hello"}), "hi", "hello");
+        assert!(!chat.begin("anthropic").first);
+        chat.carry_context();
+        assert!(chat.begin("anthropic").first);
+        // One turn only: the next question carries nothing of its own.
+        assert!(!chat.begin("anthropic").first);
     }
 
     #[test]

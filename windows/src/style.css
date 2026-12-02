@@ -1730,6 +1730,117 @@ input[type="range"]::-webkit-slider-thumb {
   display: none;
 }
 
+/* ── The queue and the two menus (views/chat.ts) ─────────────────────────────
+   Both sit directly above the composer: they answer the one question
+   "what happens when I press Enter". Empty, neither takes any room. */
+
+.queue-row:empty,
+.cmd-menu:empty {
+  display: none;
+}
+
+.queue-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queued {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border-left: 2px solid rgba(99, 102, 241, 0.8);
+}
+
+.queued-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 400 11.5px var(--font);
+  color: var(--dim-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queued-drop {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #7b8089;
+  cursor: default;
+}
+
+.queued-drop:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink-2);
+}
+
+.cmd-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: #16171b;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.cmd-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 400 12px var(--font);
+  text-align: start;
+  cursor: default;
+}
+
+.cmd-row.on,
+.cmd-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.cmd-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmd-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--dim-3);
+  text-align: end;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An answer Escape cut short: what arrived, and a word saying it stopped. */
+.reply-stopped {
+  margin-top: 3px;
+  font: 400 11px var(--font);
+  color: var(--dim-3);
+}
+
 /* ── Full-screen chat ───────────────────────────────────────────────────────
    Rust has already grown the window to the display's work area (island.rs);
    the island fills it and everything below is plain reflow. The vertical axis

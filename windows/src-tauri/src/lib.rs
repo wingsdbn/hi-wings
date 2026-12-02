@@ -1017,6 +1017,7 @@ pub fn run() {
             local_connect,
             local_set_key,
             chat_reset,
+            chat::chat_files,
             ingest_file,
             secret_present,
             claude_ready,
