@@ -47,7 +47,7 @@ function arr(id: string, key: string): Record<string, unknown>[] {
 
 // ── Not configured / idle ─────────────────────────────────────────────────────
 
-const OPEN_URLS: Record<string, string> = {
+export const OPEN_URLS: Record<string, string> = {
   integration_resend: "https://resend.com/emails",
   integration_vercel: "https://vercel.com/dashboard",
   integration_github: "https://github.com",
@@ -417,6 +417,14 @@ const GRADES = [
  */
 function reviewBlock(): HTMLElement | null {
   const cards = arr(ETUDES, "cards");
+  // A card the reader no longer hands over has been written out of today's
+  // list by StudyHub, so it is forgotten here too. Without this, a card graded
+  // « Difficile » — which SM-2 brings back as soon as tomorrow — would stay
+  // skipped for as long as hi-wings kept running.
+  const due = new Set(cards.map((c) => Number(c.id)));
+  for (const id of graded) {
+    if (!due.has(id)) graded.delete(id);
+  }
   if (cards.length === 0) return null; // nothing indexed, or nothing due today
   const block = h("div", { class: "int-rows tight" });
   let shown = false;

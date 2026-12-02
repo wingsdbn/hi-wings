@@ -79,6 +79,17 @@ test("a card graded in this sitting is not asked again when the card is redrawn"
   assert.ok(again.textContent.includes("NFA") === false && again.textContent.includes("银行家算法") === false);
 });
 
+test("a card that falls due again tomorrow is asked again, not skipped", () => {
+  // « Difficile » brings a card back as soon as the next day (next_review,
+  // studyhub.py). The reader drops it from today's list first, and that is
+  // what makes the island forget it was graded.
+  withCards([]);
+  renderIntegrationCard(TASK, HOOKS);
+  withCards([CARDS[1]]);
+  const card = renderIntegrationCard(TASK, HOOKS);
+  assert.ok(card.textContent.includes("NFA"), "the card comes back rather than staying graded");
+});
+
 test("no cards at all adds no revision block, and no error either", () => {
   withCards([]);
   const card = renderIntegrationCard(TASK, HOOKS);
