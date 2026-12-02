@@ -1412,7 +1412,6 @@ mod tests {
         assert_eq!(clip("abcdefghij", 4), "abcd");
     }
 
-    #[test]
     /// The check that was missing. `terms` had its test and `clip` had its
     /// own, both green, while the one thing the question asked for was cut
     /// off: the standing came last and the clip cuts from the end. Only

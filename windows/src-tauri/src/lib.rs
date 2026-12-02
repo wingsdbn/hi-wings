@@ -589,8 +589,8 @@ async fn chat_send(
     // The two switches, in one path rather than two. Mail puts the latest
     // Outlook messages under the request (the system prompt then says how to
     // write a plan that runs only after a click); Études looks the course
-    // documents up before the model is asked, because the chat has no tool-use
-    // loop. Either may be on, and so may both: a branch per switch returned
+    // documents up before the model is asked, which is what answers when a model
+    // will not take the tools the loop offers it. Either may be on, and so may both: a branch per switch returned
     // early and quietly dropped the second one.
     let order = std::sync::atomic::Ordering::Relaxed;
     let (mail_on, etudes_on) = (mail == Some(true), etudes == Some(true));
