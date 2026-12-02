@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
+use crate::chat::Backend;
+
 const FAST_MODEL: &str = "claude-haiku-4-5";
 const FORGET_AFTER: Duration = Duration::from_secs(90);
 
@@ -34,7 +36,9 @@ pub struct Reply {
     pub trouble: String,
 }
 
-fn tools() -> Vec<Value> {
+/// hi-wings's own tools, in Anthropic's shape. The chat offers the same five
+/// (chat.rs): one assistant, one set of tools, one place they are declared.
+pub(crate) fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "pills",
@@ -84,8 +88,17 @@ fn tools() -> Vec<Value> {
                 "required": ["recipient", "subject", "body"]
             }
         }),
-        json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": 3 }),
     ]
+}
+
+/// The five, plus Anthropic's own web search the way the voice asks for it:
+/// three uses, enough for the weather or a score and no more. The chat adds
+/// its own (chat.rs), which is why this is not in `tools`: two tools of the
+/// same name in one request and the API refuses the whole turn.
+fn voice_tools() -> Vec<Value> {
+    let mut tools = tools();
+    tools.push(json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": 3 }));
+    tools
 }
 
 fn system_prompt(pills: &str) -> String {
@@ -122,54 +135,6 @@ fn log_provider(name: &str) {
     }
 }
 
-/// Who answers one voice turn: whoever the user picked for the chat, so there
-/// is one choice to make and one place to make it.
-enum Backend {
-    Claude,
-    /// OpenAI, Google AI, OpenRouter.
-    Cloud(&'static crate::openai_compat::Provider),
-    /// Ollama, LM Studio, or any OpenAI-compatible server the user runs — free,
-    /// offline, and no key at all.
-    Local(crate::local_chat::Server),
-}
-
-impl Backend {
-    fn of(settings: &crate::settings::Settings) -> Self {
-        let id = settings.chat_provider.as_str();
-        if let Some(p) = crate::openai_compat::provider(id) {
-            return Self::Cloud(p);
-        }
-        if let Some(s) = crate::local_chat::server(settings, id) {
-            return Self::Local(s);
-        }
-        Self::Claude
-    }
-
-    fn name(&self) -> &str {
-        match self {
-            Self::Claude => "Claude",
-            Self::Cloud(p) => p.name,
-            Self::Local(s) => s.name,
-        }
-    }
-}
-
-/// One turn, from whichever backend answers — all three speak Anthropic's shape
-/// by the time the answer gets back here.
-async fn one_turn(
-    backend: &Backend,
-    model: &str,
-    system: &str,
-    messages: &[Value],
-    tools: &[Value],
-) -> Result<Value, String> {
-    match backend {
-        Backend::Claude => crate::claude::voice_turn(model, system, messages, tools).await,
-        Backend::Cloud(p) => crate::openai_compat::voice_turn(p, model, system, messages, tools).await,
-        Backend::Local(s) => crate::local_chat::voice_turn(s, model, system, messages, tools).await,
-    }
-}
-
 impl Brain {
     pub fn respond(&mut self, app: &AppHandle, transcript: &str) -> Option<Reply> {
         if self.last.elapsed() > FORGET_AFTER {
@@ -180,7 +145,7 @@ impl Brain {
         self.trim();
         let pills = super::ask_island(app, "pills", json!({ "action": "list" })).unwrap_or_default();
         let system = crate::chat::with_user(system_prompt(&pills), transcript);
-        let tools = tools();
+        let tools = voice_tools();
         // Who answers is whoever the user picked for the chat, so there is one
         // choice to make and one place to make it. Anthropic keeps claude.rs;
         // every OpenAI-compatible provider goes through openai_compat, which
@@ -189,7 +154,7 @@ impl Brain {
             .try_state::<crate::Shared>()
             .map(|s| {
                 let st = s.settings.lock().unwrap();
-                (Backend::of(&st), crate::chat::model_for(&st, &st.chat_provider))
+                (Backend::of(&st).unwrap_or(Backend::Claude), crate::chat::model_for(&st, &st.chat_provider))
             })
             .unwrap_or((Backend::Claude, String::new()));
         log_provider(backend.name());
@@ -206,11 +171,11 @@ impl Brain {
         let mut spoken = String::new();
         for _ in 0..5 {
             let turn = tauri::async_runtime::block_on(async {
-                match one_turn(&backend, &first, &system, &self.messages, &tools).await {
+                match backend.voice_turn(&first, &system, &self.messages, &tools).await {
                     Ok(v) => Ok(v),
                     Err(err) if !second.is_empty() => {
                         crate::log::line(format!("voice: {err}; the chat's model instead"));
-                        one_turn(&backend, &second, &system, &self.messages, &tools).await
+                        backend.voice_turn(&second, &system, &self.messages, &tools).await
                     }
                     Err(err) => Err(err),
                 }
@@ -317,43 +282,9 @@ mod tests {
         assert_eq!(spoken_text("  Il fait  20 °C à Bordeaux. "), "Il fait 20 °C à Bordeaux.");
     }
 
-    /// The routing decision, which is the whole of the voice's provider choice.
-    /// It used to be « Anthropic, always », and that is why a key belonging to
-    /// OpenRouter spent a week being refused by api.anthropic.com.
-    #[test]
-    fn the_backend_follows_the_chat_provider() {
-        let mut s = crate::settings::Settings::default();
-
-        s.chat_provider = "openrouter".into();
-        assert!(matches!(Backend::of(&s), Backend::Cloud(p) if p.id == "openrouter"));
-
-        s.chat_provider = "ollama".into();
-        s.ollama_url = "http://127.0.0.1:11434".into();
-        assert!(matches!(Backend::of(&s), Backend::Local(ref srv) if srv.id == "ollama"));
-
-        s.chat_provider = "anthropic".into();
-        assert!(matches!(Backend::of(&s), Backend::Claude));
-
-        // An id nobody knows must not quietly become a cloud provider: Claude
-        // is the one backend whose failure says so plainly.
-        s.chat_provider = "une-chose-inconnue".into();
-        assert!(matches!(Backend::of(&s), Backend::Claude));
-    }
-
-    #[test]
-    fn each_backend_says_its_own_name_for_the_log() {
-        let mut s = crate::settings::Settings::default();
-        s.chat_provider = "openrouter".into();
-        assert_eq!(Backend::of(&s).name(), "OpenRouter");
-        s.chat_provider = "ollama".into();
-        s.ollama_url = "http://127.0.0.1:11434".into();
-        assert_eq!(Backend::of(&s).name(), "Ollama");
-        assert_eq!(Backend::Claude.name(), "Claude");
-    }
-
     #[test]
     fn every_tool_has_a_schema() {
-        for tool in tools() {
+        for tool in voice_tools() {
             assert!(tool["name"].is_string());
             assert!(tool.get("input_schema").is_some() || tool["type"] == "web_search_20250305");
         }

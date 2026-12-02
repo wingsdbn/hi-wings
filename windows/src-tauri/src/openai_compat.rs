@@ -147,8 +147,9 @@ fn url(p: &Provider, tail: &str) -> Result<Url, String> {
 }
 
 /// The user's message for one turn: plain text, or text and an image part
-/// when the first turn carries a dropped picture.
-fn user_message(first: bool, context: Option<&ChatContext>, query: &str) -> Value {
+/// when the first turn carries a dropped picture. Already in this provider's
+/// own shape, so the chat's tool loop (chat.rs) sends it as it is.
+pub(crate) fn user_message(first: bool, context: Option<&ChatContext>, query: &str) -> Value {
     let mut prefix = String::new();
     let mut image = None;
     match context.filter(|_| first) {
@@ -250,15 +251,17 @@ pub async fn send(
 
     let plain = chat::plain_question(turn.first, context.as_ref(), &query);
     chat.commit(&turn, user, json!({ "role": "assistant", "content": text }), &plain, &text);
-    Ok(ChatReply { text })
+    Ok(ChatReply::text(text))
 }
 
-// ── « OK Wings » with tools ───────────────────────────────────────────────────
+// ── One turn with tools: « OK Wings » and the chat ────────────────────────────
 //
 // The voice brain is written in Anthropic's dialect, because that is the only
 // one that carried tools when it was written. Rather than teach it a second
 // dialect — and have every tool, every stop reason and every repair exist
 // twice — the translation happens here, at the wire, in three pure functions.
+// The chat's tool loop (chat.rs) speaks the same dialect and comes through
+// the same three.
 
 /// hi-wings's tools in OpenAI's shape.
 ///
@@ -377,14 +380,17 @@ pub(crate) fn turn_from_openai(response: &Value) -> Value {
     json!({ "content": content, "stop_reason": stop })
 }
 
-/// One turn of « OK Wings »'s conversation with tools, answered in Anthropic's
-/// shape. The voice brain reads this exactly as it reads claude.rs's answer.
-pub async fn voice_turn(
+/// One turn of a conversation with tools, answered in Anthropic's shape — the
+/// voice's and the chat's alike. Both read this exactly as they read
+/// claude.rs's answer.
+pub async fn tool_turn(
     p: &'static Provider,
     model: &str,
     system: &str,
     messages: &[Value],
     tools: &[Value],
+    max_tokens: u32,
+    timeout: Duration,
 ) -> Result<Value, String> {
     let key = secrets::get(p.key).ok_or_else(|| tf("{name} API key missing. Add it in Settings.", &[("name", p.name)]))?;
     if model.is_empty() {
@@ -393,12 +399,18 @@ pub async fn voice_turn(
     let mut body = json!({
         "model": model,
         "messages": messages_for_openai(system, messages),
-        "tools": tools_for_openai(tools),
     });
-    body[p.max_tokens_field] = json!(1024);
+    // No tools at all rather than an empty list: a provider that validates the
+    // field refuses `"tools": []`, and the last round of the chat's loop asks
+    // for an answer with no tools on purpose (chat.rs).
+    let offered = tools_for_openai(tools);
+    if !offered.is_empty() {
+        body["tools"] = json!(offered);
+    }
+    body[p.max_tokens_field] = json!(max_tokens);
 
     let endpoint = url(p, "chat/completions")?;
-    let response = net::client(&endpoint, Duration::from_secs(45))?
+    let response = net::client(&endpoint, timeout)?
         .post(endpoint)
         .bearer_auth(&key)
         .json(&body)

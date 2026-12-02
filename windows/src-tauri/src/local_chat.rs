@@ -238,7 +238,9 @@ fn read_prefix(path: &str, limit: usize) -> Option<String> {
     }
 }
 
-fn user_text(first: bool, context: Option<&ChatContext>, query: &str) -> String {
+/// The question with its context in front of it. The chat's tool loop
+/// (chat.rs) builds its first message with this too.
+pub(crate) fn user_text(first: bool, context: Option<&ChatContext>, query: &str) -> String {
     match context.filter(|_| first) {
         Some(ChatContext::File { name, path }) => format!("{}\n\n{query}", file_note(name, path)),
         Some(ChatContext::Window { app_name, title, url }) => {
@@ -269,7 +271,7 @@ pub async fn ask(server: &Server, model: &str, system: &str, question: &str) -> 
     }
     let user = json!({ "role": "user", "content": question });
     let body = request_body(model, system, &[], &user);
-    stream(&base, server.key.as_deref(), model, &body, |_| {}).await
+    Ok(stream(&base, server.key.as_deref(), model, &body, |_| {}).await?.text)
 }
 
 /// One chat turn with a model server; the island gets the streamed text as `chat-delta` events.
@@ -306,7 +308,7 @@ pub async fn send_with(
 
     let mut on_delta = on_delta;
     let answer = match stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await {
-        Ok(answer) => answer,
+        Ok(answer) => answer.text,
         // The server was not there. If it is Ollama on this computer and the
         // user simply had not started it, start it and ask once more rather
         // than handing them an address and a question mark.
@@ -314,7 +316,7 @@ pub async fn send_with(
             if !wake(server, &base) {
                 return Err(first);
             }
-            stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await?
+            stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await?.text
         }
     };
     if answer.is_empty() {
@@ -322,68 +324,136 @@ pub async fn send_with(
     }
     let plain = chat::plain_question(turn.first, context.as_ref(), &query);
     chat.commit(&turn, user, json!({ "role": "assistant", "content": answer }), &plain, &answer);
-    Ok(ChatReply { text: answer })
+    Ok(ChatReply::text(answer))
 }
 
-// ── « OK Wings » with tools ───────────────────────────────────────────────────
+// ── One turn with tools: « OK Wings » and the chat ────────────────────────────
 
-/// One turn of the voice's conversation with tools, answered in Anthropic's
-/// shape. The translation is openai_compat's — a model server speaks the same
-/// chat-completions API, so the quirks live in one place and only the transport
-/// differs here: this address, this server's bearer, this server's error words.
+/// One turn of a conversation with tools, answered in Anthropic's shape — the
+/// voice's (voice/brain.rs) and the chat's (chat.rs) alike. The translation is
+/// openai_compat's: a model server speaks the same chat-completions API, so
+/// the quirks live in one place and only the transport differs here — this
+/// address, this server's bearer, this server's error words.
 ///
-/// Not streamed: the voice says the whole answer at once, and a tool call has
-/// to arrive whole before it can be run.
-pub async fn voice_turn(
+/// Streamed, like an ordinary turn: the text goes out through `on_delta` as it
+/// comes, so the chat still shows a small model writing, and the tool calls
+/// are put back together from their fragments before anything is run. The
+/// voice passes a `on_delta` that does nothing: it says the answer whole.
+pub async fn tool_turn(
     server: &Server,
     model: &str,
     system: &str,
     messages: &[Value],
     tools: &[Value],
+    max_tokens: u32,
+    on_delta: impl FnMut(String),
 ) -> Result<Value, String> {
     let base = base_url(server)?;
     if model.is_empty() {
         return Err(t("Pick a model above the chat box first."));
     }
-    let body = json!({
+    let mut body = json!({
         "model": model,
         "messages": crate::openai_compat::messages_for_openai(system, messages),
-        "tools": crate::openai_compat::tools_for_openai(tools),
-        "stream": false,
-        "max_tokens": 1024,
+        "stream": true,
+        "max_tokens": max_tokens,
     });
-    let response = net::client(&base, Duration::from_secs(120))?
-        .post(net::join(&base, "v1/chat/completions"))
-        .header("Authorization", bearer(server.key.as_deref()))
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| unreachable(&base))?;
-    let status = response.status();
-    if !status.is_success() {
-        let detail = net::read_capped(response, net::MAX_ERROR_BODY).await.unwrap_or_default();
-        return Err(format!("{} {status}: {}", t(server.name), net::error_detail(&detail)));
+    // No tools at all rather than an empty list: a server that validates the
+    // field refuses `"tools": []`, and the last round of the chat's loop asks
+    // for an answer with no tools on purpose (chat.rs).
+    let offered = crate::openai_compat::tools_for_openai(tools);
+    if !offered.is_empty() {
+        body["tools"] = json!(offered);
     }
-    let bytes = net::read_capped(response, net::MAX_BODY).await?;
-    let json: Value = serde_json::from_slice(&bytes).map_err(|e| tf("Bad API response: {error}", &[("error", &e.to_string())]))?;
-    Ok(crate::openai_compat::turn_from_openai(&json))
+    let mut on_delta = on_delta;
+    let answer = match stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await {
+        Ok(answer) => answer,
+        // The same second chance an ordinary turn gets: Ollama not started yet
+        // is not a model refusing the tools, and without this the first
+        // question after a reboot would quietly lose them.
+        Err(first) => {
+            if !wake(server, &base) {
+                return Err(first);
+            }
+            stream(&base, server.key.as_deref(), model, &body, &mut on_delta).await?
+        }
+    };
+    Ok(crate::openai_compat::turn_from_openai(&answer.as_openai()))
 }
 
 // ── Streaming ─────────────────────────────────────────────────────────────────
 
-/// One server-sent event line: `Some(Ok(text))` for a content delta,
-/// `Some(Err(message))` for an error event, None for anything else (other
-/// lines, `[DONE]`, a delta without content, such as reasoning-only ones).
-fn parse_sse_line(line: &str) -> Option<Result<String, String>> {
+/// What a whole answer carried: the text, and the tool calls the model asked
+/// for. A turn without tools leaves `calls` empty and reads as it always did.
+#[derive(Default, Debug, PartialEq)]
+pub struct Streamed {
+    pub text: String,
+    /// OpenAI's shape, put back together from its fragments.
+    pub calls: Vec<Value>,
+}
+
+impl Streamed {
+    /// The same answer as one non-streamed reply, so `turn_from_openai` reads
+    /// it exactly as it reads a provider that answers all at once.
+    fn as_openai(&self) -> Value {
+        json!({ "choices": [{ "message": { "content": self.text, "tool_calls": self.calls } }] })
+    }
+}
+
+/// What one server-sent event line carries. Anything else — other lines,
+/// `[DONE]`, a delta with neither content nor a call, such as a reasoning-only
+/// one — is None.
+#[derive(Debug, PartialEq)]
+enum Event {
+    Text(String),
+    /// Tool call fragments, each with the index of the call it belongs to.
+    Calls(Vec<Value>),
+    Fail(String),
+}
+
+fn parse_sse_line(line: &str) -> Option<Event> {
     let payload = line.strip_prefix("data:")?.trim_start();
     if payload == "[DONE]" {
         return None;
     }
     let json: Value = serde_json::from_str(payload).ok()?;
     if let Some(msg) = json.pointer("/error/message").and_then(Value::as_str) {
-        return Some(Err(msg.to_string()));
+        return Some(Event::Fail(msg.to_string()));
     }
-    json.pointer("/choices/0/delta/content")?.as_str().map(|s| Ok(s.to_string()))
+    let delta = json.pointer("/choices/0/delta")?;
+    if let Some(text) = delta.get("content").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+        return Some(Event::Text(text.to_string()));
+    }
+    let calls = delta.get("tool_calls")?.as_array()?;
+    (!calls.is_empty()).then(|| Event::Calls(calls.clone()))
+}
+
+/// Puts a streamed tool call back together.
+///
+/// A call arrives in pieces: the index first with its id and name, then the
+/// arguments a few characters at a time, which is why a half-parsed call can
+/// never be run. The index — not the order the fragments arrive in — says
+/// which call a piece belongs to, because a model asking for two tools at once
+/// interleaves them.
+fn merge_calls(calls: &mut Vec<Value>, fragments: &[Value]) {
+    for fragment in fragments {
+        let at = fragment["index"].as_u64().unwrap_or(0) as usize;
+        while calls.len() <= at {
+            calls.push(json!({ "id": "", "type": "function", "function": { "name": "", "arguments": "" } }));
+        }
+        let call = &mut calls[at];
+        if let Some(id) = fragment["id"].as_str().filter(|v| !v.is_empty()) {
+            call["id"] = json!(id);
+        }
+        if let Some(name) = fragment.pointer("/function/name").and_then(Value::as_str).filter(|v| !v.is_empty()) {
+            call["function"]["name"] = json!(name);
+        }
+        if let Some(part) = fragment.pointer("/function/arguments").and_then(Value::as_str) {
+            let mut args = call["function"]["arguments"].as_str().unwrap_or("").to_string();
+            args.push_str(part);
+            call["function"]["arguments"] = json!(args);
+        }
+    }
 }
 
 /// Removes finished `<think>…</think>` blocks (reasoning models such as DeepSeek-R1).
@@ -418,14 +488,14 @@ fn progressive_filter(text: &str) -> String {
 
 /// Posts the request and reads the event stream. `on_delta` gets the visible
 /// text at most 15 times a second, and once more at the end; the result is the
-/// whole answer without its thinking.
+/// whole answer without its thinking, and whatever tools it asked for.
 async fn stream(
     base: &Url,
     key: Option<&str>,
     model: &str,
     body: &Value,
     mut on_delta: impl FnMut(String),
-) -> Result<String, String> {
+) -> Result<Streamed, String> {
     let mut reply = net::client(base, Duration::from_secs(300))?
         .post(net::join(base, "v1/chat/completions"))
         .header("Authorization", bearer(key))
@@ -445,6 +515,7 @@ async fn stream(
     }
 
     let mut accumulated = String::new();
+    let mut calls: Vec<Value> = Vec::new();
     let mut pending = Vec::<u8>::new();
     let mut last = Instant::now().checked_sub(DELTA_INTERVAL).unwrap_or_else(Instant::now);
     while let Some(chunk) = reply.chunk().await.map_err(|_| unreachable(base))? {
@@ -454,8 +525,9 @@ async fn stream(
             let line: Vec<u8> = pending.drain(..=end).collect();
             let line = String::from_utf8_lossy(&line);
             match parse_sse_line(line.trim_end()) {
-                Some(Ok(delta)) => accumulated.push_str(&delta),
-                Some(Err(message)) => return Err(message),
+                Some(Event::Text(delta)) => accumulated.push_str(&delta),
+                Some(Event::Calls(fragments)) => merge_calls(&mut calls, &fragments),
+                Some(Event::Fail(message)) => return Err(message),
                 None => {}
             }
         }
@@ -468,12 +540,14 @@ async fn stream(
         }
     }
     // A last line without its newline.
-    if let Some(Ok(delta)) = parse_sse_line(String::from_utf8_lossy(&pending).trim_end()) {
-        accumulated.push_str(&delta);
+    match parse_sse_line(String::from_utf8_lossy(&pending).trim_end()) {
+        Some(Event::Text(delta)) => accumulated.push_str(&delta),
+        Some(Event::Calls(fragments)) => merge_calls(&mut calls, &fragments),
+        _ => {}
     }
     // The last state always goes out, whatever the throttle skipped.
     on_delta(progressive_filter(&accumulated));
-    Ok(filter_thinking_blocks(&accumulated))
+    Ok(Streamed { text: filter_thinking_blocks(&accumulated), calls })
 }
 
 // ── Starting Ollama when it is not running ────────────────────────────────────
@@ -608,16 +682,52 @@ mod tests {
     #[test]
     fn only_content_deltas_are_taken_from_the_event_stream() {
         let line = r#"data: {"choices":[{"delta":{"content":"Hel"}}]}"#;
-        assert_eq!(parse_sse_line(line), Some(Ok("Hel".into())));
+        assert_eq!(parse_sse_line(line), Some(Event::Text("Hel".into())));
         let line = r#"data:{"choices":[{"delta":{"content":"lo"}}]}"#;
-        assert_eq!(parse_sse_line(line), Some(Ok("lo".into())));
+        assert_eq!(parse_sse_line(line), Some(Event::Text("lo".into())));
         assert_eq!(parse_sse_line("data: [DONE]"), None);
         assert_eq!(parse_sse_line(""), None);
         assert_eq!(parse_sse_line(": keep-alive"), None);
         assert_eq!(parse_sse_line(r#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#), None);
         assert_eq!(parse_sse_line(r#"data: {"choices":[{"delta":{"content":null,"reasoning_content":"x"}}]}"#), None);
         assert_eq!(parse_sse_line("data: not json"), None);
-        assert_eq!(parse_sse_line(r#"data: {"error":{"message":"out of memory"}}"#), Some(Err("out of memory".into())));
+        assert_eq!(parse_sse_line(r#"data: {"error":{"message":"out of memory"}}"#), Some(Event::Fail("out of memory".into())));
+        // A tool call rides in the same stream, in its own field.
+        let line = r#"data: {"choices":[{"delta":{"content":"","tool_calls":[{"index":0,"id":"c1"}]}}]}"#;
+        assert_eq!(parse_sse_line(line), Some(Event::Calls(vec![json!({"index":0,"id":"c1"})])));
+        assert_eq!(parse_sse_line(r#"data: {"choices":[{"delta":{"tool_calls":[]}}]}"#), None);
+    }
+
+    /// The fragments of a streamed tool call, back together. Half a call can
+    /// never be run, and two tools asked for at once arrive interleaved: the
+    /// index, not the order, says which call a piece belongs to.
+    #[test]
+    fn a_streamed_tool_call_is_put_back_together_from_its_fragments() {
+        let mut calls = Vec::new();
+        merge_calls(&mut calls, &[json!({"index":0,"id":"c1","function":{"name":"open_app","arguments":""}})]);
+        merge_calls(&mut calls, &[json!({"index":0,"function":{"arguments":"{\"name\":"}})]);
+        // A second tool starts before the first one's arguments are finished.
+        merge_calls(&mut calls, &[json!({"index":1,"id":"c2","function":{"name":"pills","arguments":"{}"}})]);
+        merge_calls(&mut calls, &[json!({"index":0,"function":{"arguments":"\"Firefox\"}"}})]);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0]["id"], "c1");
+        assert_eq!(calls[0]["function"]["name"], "open_app");
+        assert_eq!(calls[0]["function"]["arguments"], r#"{"name":"Firefox"}"#);
+        assert_eq!(calls[1]["function"]["name"], "pills");
+
+        // And read back as a turn, the arguments are a tool_use's input again.
+        let turn = crate::openai_compat::turn_from_openai(
+            &Streamed { text: "One moment.".into(), calls }.as_openai(),
+        );
+        assert_eq!(turn["stop_reason"], "tool_use");
+        let content = turn["content"].as_array().unwrap();
+        assert_eq!(content[0], json!({"type":"text","text":"One moment."}));
+        assert_eq!(content[1]["name"], "open_app");
+        assert_eq!(content[1]["input"], json!({"name":"Firefox"}));
+        // No call at all: an ordinary answer, and no tool_use block.
+        let plain = crate::openai_compat::turn_from_openai(&Streamed { text: "Hi.".into(), calls: Vec::new() }.as_openai());
+        assert_eq!(plain["stop_reason"], "end_turn");
+        assert_eq!(plain["content"].as_array().unwrap().len(), 1);
     }
 
     #[test]
@@ -711,7 +821,7 @@ mod tests {
         body.push_str("data: [DONE]\n\n");
         let u = serve_once("200 OK", "Content-Type: text/event-stream\r\n", body.into_bytes());
         let mut seen = Vec::new();
-        let answer = block_on(stream(&url(&u), None, "m", &json!({}), |v| seen.push(v))).unwrap();
+        let answer = block_on(stream(&url(&u), None, "m", &json!({}), |v| seen.push(v))).unwrap().text;
         assert_eq!(answer, "## Answer\n\n- **item 1**\n```python\nprint('hello')\n```");
         assert_eq!(seen.last().unwrap(), &answer);
         assert!(seen.iter().all(|v| !v.contains("step") && !v.contains("internal")));

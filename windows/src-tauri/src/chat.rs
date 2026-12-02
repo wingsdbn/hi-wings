@@ -7,15 +7,22 @@
 // boundary: the island sends the question and gets the answer's text back.
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 
 use crate::settings::Settings;
 use crate::{claude, cli_relay, local_chat, memory, openai_compat, secrets};
 
 pub const ANTHROPIC: &str = "anthropic";
+
+/// How long one turn may take, and how much of an answer it may write. The
+/// same budget whichever provider answers, and the same for every round of the
+/// tool loop: each round is one request of its own.
+const TURN_TIMEOUT: Duration = Duration::from_secs(90);
+const MAX_TOKENS: u32 = 4096;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -24,10 +31,45 @@ pub enum ChatContext {
     Window { app_name: String, title: String, url: Option<String> },
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatReply {
     pub text: String,
+    /// What the answer did on the way, in order, one row each in the
+    /// transcript. Empty whenever the turn was prose only.
+    pub tools: Vec<ToolCall>,
+}
+
+impl ChatReply {
+    /// A plain answer, the way every provider's own `send` returns one.
+    pub fn text(text: String) -> Self {
+        Self { text, tools: Vec::new() }
+    }
+}
+
+/// One tool call as the transcript shows it — the Rust side of `ToolCall` in
+/// `src/core/tools.ts`, same fields and same names.
+///
+/// `target` carries **what the call touched**: the app's name, the query, the
+/// course. Never a count, never translated. A row collapsed to a number hides
+/// what is going into the model's context and leaves no moment to interrupt,
+/// which is the whole reason the row exists.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolCall {
+    pub tool: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// Whether the call did what it was asked. Only set for a tool that was
+    /// asked to act: on one that only reads, a tick or a cross would say
+    /// nothing at all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ok: Option<bool>,
+    /// How long it took, left out under a second: "0s" on every call is noise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+    /// What the tool answered — what the model is about to read.
+    pub output: String,
 }
 
 /// A model a provider offers, for the picker in the chat view.
@@ -207,6 +249,116 @@ pub fn plain_question(first: bool, context: Option<&ChatContext>, query: &str) -
 
 // ── Which provider ────────────────────────────────────────────────────────────
 
+/// Who answers one turn: whoever the user picked for the chat, so there is one
+/// choice to make and one place to make it. The voice asks the same question
+/// (voice/brain.rs) and gets the same answer.
+pub enum Backend {
+    Claude,
+    /// OpenAI, Google AI, OpenRouter.
+    Cloud(&'static openai_compat::Provider),
+    /// Ollama, LM Studio, or any OpenAI-compatible server the user runs —
+    /// free, offline, and no key at all.
+    Local(local_chat::Server),
+}
+
+impl Backend {
+    /// None for an id nobody knows: it must not quietly become a cloud
+    /// provider, and Claude is the one backend whose failure says so plainly.
+    pub fn of(settings: &Settings) -> Option<Self> {
+        let id = settings.chat_provider.as_str();
+        if id.is_empty() || id == ANTHROPIC {
+            return Some(Self::Claude);
+        }
+        if let Some(p) = openai_compat::provider(id) {
+            return Some(Self::Cloud(p));
+        }
+        local_chat::server(settings, id).map(Self::Local)
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Cloud(p) => p.name,
+            Self::Local(s) => s.name,
+        }
+    }
+
+    /// The provider id the conversation is kept under (`Chat::begin`).
+    fn id(&self) -> &str {
+        match self {
+            Self::Claude => ANTHROPIC,
+            Self::Cloud(p) => p.id,
+            Self::Local(s) => s.id,
+        }
+    }
+
+    /// The user's message for one turn, in this provider's own shape — so a
+    /// dropped PDF still arrives as a document block to Claude and a dropped
+    /// picture as an image part to OpenAI, tools or no tools.
+    fn user_message(&self, first: bool, context: Option<&ChatContext>, query: &str) -> Value {
+        match self {
+            Self::Claude => json!({ "role": "user", "content": claude::user_content(first, context, query) }),
+            Self::Cloud(_) => openai_compat::user_message(first, context, query),
+            Self::Local(_) => json!({ "role": "user", "content": local_chat::user_text(first, context, query) }),
+        }
+    }
+
+    /// The answer as the conversation keeps it: Claude's own blocks, which
+    /// carry its citations, and plain text everywhere else.
+    ///
+    /// A call is never kept. The API refuses a history holding a tool call
+    /// with no result after it, and the results are this turn's business: the
+    /// next question only needs what was answered.
+    fn assistant_message(&self, content: &[Value], text: &str) -> Value {
+        match self {
+            Self::Claude => {
+                let kept: Vec<&Value> = content.iter().filter(|b| b["type"] != "tool_use").collect();
+                json!({ "role": "assistant", "content": kept })
+            }
+            _ => json!({ "role": "assistant", "content": text }),
+        }
+    }
+
+    /// One turn with tools, answered in Anthropic's shape whoever answered it.
+    /// `on_delta` gets the text so far, which only a model server streams.
+    async fn turn(
+        &self,
+        model: &str,
+        system: &str,
+        messages: &[Value],
+        tools: &[Value],
+        on_delta: impl FnMut(String),
+    ) -> Result<Value, String> {
+        match self {
+            Self::Claude => claude::tool_turn(model, system, messages, tools, MAX_TOKENS, TURN_TIMEOUT).await,
+            Self::Cloud(p) => {
+                openai_compat::tool_turn(p, model, system, messages, tools, MAX_TOKENS, TURN_TIMEOUT).await
+            }
+            Self::Local(s) => {
+                local_chat::tool_turn(s, model, system, messages, tools, MAX_TOKENS, on_delta).await
+            }
+        }
+    }
+
+    /// The same turn for the voice: a short answer it is going to say out
+    /// loud, and nothing streamed — it speaks the answer whole.
+    pub async fn voice_turn(
+        &self,
+        model: &str,
+        system: &str,
+        messages: &[Value],
+        tools: &[Value],
+    ) -> Result<Value, String> {
+        const SPOKEN: u32 = 1024;
+        const WAIT: Duration = Duration::from_secs(45);
+        match self {
+            Self::Claude => claude::tool_turn(model, system, messages, tools, SPOKEN, WAIT).await,
+            Self::Cloud(p) => openai_compat::tool_turn(p, model, system, messages, tools, SPOKEN, WAIT).await,
+            Self::Local(s) => local_chat::tool_turn(s, model, system, messages, tools, SPOKEN, |_| {}).await,
+        }
+    }
+}
+
 /// The model chosen for `provider`, or its default.
 pub fn model_for(settings: &Settings, provider: &str) -> String {
     if provider == ANTHROPIC {
@@ -297,7 +449,7 @@ pub async fn send(
     // one that skips the marker.
     let settings = settings.clone();
     tauri::async_runtime::spawn(async move { memory::glean(&settings, &asked).await });
-    Ok(ChatReply { text })
+    Ok(ChatReply { text, tools: reply.tools })
 }
 
 async fn dispatch(
@@ -315,19 +467,227 @@ async fn dispatch(
     }
     let provider = settings.chat_provider.as_str();
     let model = model_for(settings, provider);
+    // A CLI plan answers through the user's own Claude Code or Codex, which
+    // runs its own tools under its own permissions: hi-wings does not hand it
+    // any, and this path is left exactly as it was.
     if cli_relay::uses_subscription(settings, provider) {
         return cli_relay::send(chat, provider, &model, query, context).await;
     }
-    if provider == ANTHROPIC || provider.is_empty() {
-        return claude::send(chat, &model, query, context).await;
+    let backend = match Backend::of(settings) {
+        Some(backend) => backend,
+        None => return Err(format!("Unknown chat provider: {provider}")),
+    };
+    // The answer may act: with tools, looping until it answers in words. A
+    // provider or a model that will not take them gets the plain flow below,
+    // which is what the chat has always done.
+    if let Some(reply) = with_tools(app, chat, &backend, &model, &query, context.as_ref()).await? {
+        return Ok(reply);
     }
-    if let Some(p) = openai_compat::provider(provider) {
-        return openai_compat::send(chat, p, &model, query, context).await;
+    match &backend {
+        Backend::Claude => claude::send(chat, &model, query, context).await,
+        Backend::Cloud(p) => openai_compat::send(chat, p, &model, query, context).await,
+        Backend::Local(server) => local_chat::send(app, chat, server, &model, query, context).await,
     }
-    if let Some(server) = local_chat::server(settings, provider) {
-        return local_chat::send(app, chat, &server, &model, query, context).await;
+}
+
+// ── Acting: one turn, its tools, and the loop between them ────────────────────
+
+/// How many rounds of tool calls one question may take.
+///
+/// Six is enough for a real chain — today's standing, a search, the page it
+/// names, the answer — and the seventh request is sent with no tools at all,
+/// so the model answers with what it has instead of asking again. A loop with
+/// no ceiling is not slow, it is a freeze: it is this machine's 8 GB and the
+/// user's own screen that it holds.
+pub const MAX_TOOL_ROUNDS: usize = 6;
+
+/// Whether this round still offers the tools. The last one never does.
+fn offers_tools(round: usize) -> bool {
+    round < MAX_TOOL_ROUNDS
+}
+
+/// The tools the chat offers for this turn.
+///
+/// hi-wings's own five, the ones the voice has acted with for weeks
+/// (voice/mod.rs runs them, and `prepare_email` only ever *opens* the mail app
+/// with the text in it). Anthropic's web search rides along for Claude, as it
+/// always has; `tools_for_openai` drops it for everyone else, nobody else
+/// having it. The Études three are added only while that switch is on: five
+/// tools about course documents are five tools in the way of an ordinary
+/// question.
+fn tools_for_turn(backend: &Backend) -> Vec<Value> {
+    let mut tools = crate::voice::brain::tools();
+    if crate::etudes::ETUDES_TURN.load(std::sync::atomic::Ordering::Relaxed) {
+        tools.extend(crate::etudes::tools());
     }
-    Err(format!("Unknown chat provider: {provider}"))
+    if matches!(backend, Backend::Claude) {
+        tools.push(json!({ "type": "web_search_20260209", "name": "web_search", "max_uses": 5 }));
+    }
+    tools
+}
+
+/// What the call touched, in the words the user would recognise it by.
+///
+/// Never a number and never translated: a row that says "3 pills" hides which
+/// ones, and a row that translates a file name names a file nobody has.
+fn target_of(name: &str, input: &Value) -> Option<String> {
+    let text = |key: &str| {
+        input[key].as_str().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string)
+    };
+    let both = |a: &str, b: &str| {
+        let parts: Vec<String> = [text(a), text(b)].into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    };
+    match name {
+        "pills" => {
+            let names: Vec<&str> =
+                input["names"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            (!names.is_empty()).then(|| names.join(", "))
+        }
+        // What was searched for, or else what was done to the music: both name
+        // the call, and neither is a count.
+        "music" => text("query").or_else(|| text("action")),
+        "open_app" => text("name"),
+        "prepare_email" => text("recipient"),
+        "etudes_cherche" => both("mots", "cours"),
+        "etudes_texte" => both("cours", "motif"),
+        _ => None,
+    }
+}
+
+/// Tools that only ever read. `run_tool` answers "did it act?", which is
+/// always no for these, so a tick or a cross on their row would be a lie.
+fn reads_only(name: &str, input: &Value) -> bool {
+    matches!(name, "service_info" | "etudes_bilan" | "etudes_cherche" | "etudes_texte")
+        || (name == "pills" && input["action"].as_str() == Some("list"))
+}
+
+/// One finished call as the transcript shows it.
+pub(crate) fn tool_call(name: &str, input: &Value, output: &str, acted: bool, took: Duration) -> ToolCall {
+    ToolCall {
+        tool: name.to_string(),
+        target: target_of(name, input),
+        ok: (!reads_only(name, input)).then_some(acted),
+        seconds: Some(took.as_secs()).filter(|s| *s > 0),
+        output: output.to_string(),
+    }
+}
+
+/// Runs one tool and says what it answered and whether it acted.
+///
+/// Études' three are read-only and asynchronous, so they are awaited here.
+/// The other five are the voice's, written against a blocking channel to the
+/// island: they go to a blocking thread, because waiting on that channel from
+/// inside the runtime would stop the runtime that has to answer them.
+async fn run_one(app: &AppHandle, name: &str, input: &Value) -> (String, bool) {
+    if let Some(output) = crate::etudes::run_tool(name, input).await {
+        return (output, false);
+    }
+    let (app, name, input) = (app.clone(), name.to_string(), input.clone());
+    tauri::async_runtime::spawn_blocking(move || crate::voice::run_tool(&app, &name, &input))
+        .await
+        .unwrap_or_else(|_| ("the tool did not run".into(), false))
+}
+
+/// One chat turn that may use tools: ask, run what was asked for, put the
+/// results back and ask again, until the model answers in words.
+///
+/// `Ok(None)` means the provider would not take the tools at all and the turn
+/// has not started: the caller falls back to the plain text flow. An error is
+/// only ever returned once a turn has been answered, so a tool that already
+/// ran is never run twice.
+async fn with_tools(
+    app: &AppHandle,
+    chat: &Chat,
+    backend: &Backend,
+    model: &str,
+    query: &str,
+    context: Option<&ChatContext>,
+) -> Result<Option<ChatReply>, String> {
+    let tools = tools_for_turn(backend);
+    let turn = chat.begin(backend.id());
+    let user = backend.user_message(turn.first, context, query);
+    // Only Claude runs a web search of its own, here as everywhere else.
+    let system = system_prompt(matches!(backend, Backend::Claude), query);
+
+    let mut messages = turn.history.clone();
+    messages.push(user.clone());
+    let mut calls: Vec<ToolCall> = Vec::new();
+    let mut text = String::new();
+    let mut answered = json!({ "role": "assistant", "content": "" });
+
+    for round in 0..=MAX_TOOL_ROUNDS {
+        let offered: &[Value] = if offers_tools(round) { &tools } else { &[] };
+        let streamed = |visible: String| {
+            let _ = app.emit_to(crate::island::WINDOW_LABEL, "chat-delta", visible);
+        };
+        let answer = match backend.turn(model, &system, &messages, offered, streamed).await {
+            Ok(answer) => answer,
+            // Nothing has happened yet. A provider or a model that refuses the
+            // request because of the tools must not cost the user their
+            // answer: the chat goes on without them.
+            Err(err) if round == 0 => {
+                crate::log::line(format!(
+                    "chat: {} would not answer with tools ({err}); plain text instead",
+                    backend.name()
+                ));
+                // `begin` consumed the context the page attached on purpose:
+                // the plain turn has to carry it too.
+                if turn.first && context.is_some() {
+                    chat.carry_context();
+                }
+                return Ok(None);
+            }
+            Err(err) => return Err(err),
+        };
+
+        // A decline comes back as an answer, not as a failure, and its
+        // explanation is the only thing worth showing.
+        if let Some(why) = claude::declined(&answer) {
+            return Err(why);
+        }
+        let content = answer["content"].as_array().cloned().unwrap_or_default();
+        messages.push(json!({ "role": "assistant", "content": content.clone() }));
+        if let Some(said) = claude::response_text(&content) {
+            text = said;
+        }
+        answered = backend.assistant_message(&content, &text);
+        // Claude's own web search, still running: the same turn comes back.
+        if answer["stop_reason"].as_str() == Some("pause_turn") {
+            continue;
+        }
+        let uses: Vec<Value> = content.iter().filter(|b| b["type"] == "tool_use").cloned().collect();
+        if uses.is_empty() || offered.is_empty() {
+            break;
+        }
+        let mut results = Vec::new();
+        for use_ in uses {
+            let name = use_["name"].as_str().unwrap_or("").to_string();
+            let input = use_["input"].clone();
+            let began = Instant::now();
+            let (output, acted) = run_one(app, &name, &input).await;
+            let call = tool_call(&name, &input, &output, acted, began.elapsed());
+            // The row reaches the page as the call finishes, not at the end of
+            // the turn: what is being touched is worth seeing while it happens.
+            let _ = app.emit_to(crate::island::WINDOW_LABEL, "chat-tool", &call);
+            calls.push(call);
+            results.push(json!({ "type": "tool_result", "tool_use_id": use_["id"], "content": output }));
+        }
+        messages.push(json!({ "role": "user", "content": results }));
+        // Whatever the model said before calling a tool was a preamble, not
+        // the answer; the answer comes after the results.
+        text.clear();
+        if !offers_tools(round + 1) {
+            crate::log::line(format!("chat: {MAX_TOOL_ROUNDS} rounds of tools; asking for an answer now"));
+        }
+    }
+
+    if text.trim().is_empty() {
+        return Err(crate::i18n::t("No response text."));
+    }
+    let plain = plain_question(turn.first, context, query);
+    chat.commit(&turn, user, answered, &plain, &text);
+    Ok(Some(ChatReply { text, tools: calls }))
 }
 
 /// One turn of the phone's conversation (phone_link/chat_backend.rs): the same providers as
@@ -343,7 +703,7 @@ pub async fn send_for_phone(
 ) -> Result<ChatReply, String> {
     let asked = query.clone();
     let reply = dispatch_for_phone(settings, chat, provider, model, query, on_delta).await?;
-    Ok(ChatReply { text: memory::harvest(&asked, &reply.text) })
+    Ok(ChatReply::text(memory::harvest(&asked, &reply.text)))
 }
 
 async fn dispatch_for_phone(
@@ -494,6 +854,176 @@ mod tests {
         let win = ChatContext::Window { app_name: "Code".into(), title: "main.rs".into(), url: None };
         assert_eq!(plain_question(true, Some(&win), "q"), "Context — App: Code, Window: main.rs\n\nq");
         assert_eq!(window_line("Edge", "Docs", Some("https://x.dev")), "Context — App: Edge, Window: Docs, URL: https://x.dev");
+    }
+
+    /// The routing decision, which is the whole of the chat's and the voice's
+    /// provider choice. It used to be « Anthropic, always », and that is why a
+    /// key belonging to OpenRouter spent a week being refused by
+    /// api.anthropic.com.
+    #[test]
+    fn the_backend_follows_the_chat_provider() {
+        let mut s = Settings::default();
+
+        s.chat_provider = "openrouter".into();
+        assert!(matches!(Backend::of(&s), Some(Backend::Cloud(p)) if p.id == "openrouter"));
+
+        s.chat_provider = "ollama".into();
+        s.ollama_url = "http://127.0.0.1:11434".into();
+        assert!(matches!(Backend::of(&s), Some(Backend::Local(ref srv)) if srv.id == "ollama"));
+
+        s.chat_provider = ANTHROPIC.into();
+        assert!(matches!(Backend::of(&s), Some(Backend::Claude)));
+        // No provider at all is Claude, as it has always been.
+        s.chat_provider = String::new();
+        assert!(matches!(Backend::of(&s), Some(Backend::Claude)));
+
+        // An id nobody knows must not quietly become a cloud provider: the
+        // turn says so plainly instead.
+        s.chat_provider = "une-chose-inconnue".into();
+        assert!(Backend::of(&s).is_none());
+    }
+
+    #[test]
+    fn each_backend_says_its_own_name_and_keeps_its_own_history() {
+        let mut s = Settings::default();
+        s.chat_provider = "openrouter".into();
+        let cloud = Backend::of(&s).unwrap();
+        assert_eq!(cloud.name(), "OpenRouter");
+        assert_eq!(cloud.id(), "openrouter");
+        s.chat_provider = "ollama".into();
+        s.ollama_url = "http://127.0.0.1:11434".into();
+        let local = Backend::of(&s).unwrap();
+        assert_eq!(local.name(), "Ollama");
+        assert_eq!(local.id(), "ollama");
+        assert_eq!(Backend::Claude.name(), "Claude");
+        assert_eq!(Backend::Claude.id(), ANTHROPIC);
+    }
+
+    /// The ceiling, which is the one thing in the loop that breaks in silence:
+    /// without the last round going out with no tools, a model that keeps
+    /// calling would end the turn with no answer in it at all.
+    #[test]
+    fn the_last_round_of_the_loop_asks_for_an_answer_with_no_tools() {
+        assert!(offers_tools(0));
+        assert!(offers_tools(MAX_TOOL_ROUNDS - 1));
+        assert!(!offers_tools(MAX_TOOL_ROUNDS));
+        // Six rounds of tools, and a seventh request that can only answer.
+        assert_eq!((0..=MAX_TOOL_ROUNDS).filter(|r| offers_tools(*r)).count(), 6);
+    }
+
+    /// Études' three tools are only there while the switch is: an ordinary
+    /// question must not be answered by a model weighing five tools about
+    /// course documents.
+    #[test]
+    fn the_etudes_tools_come_with_the_switch_and_web_search_with_claude() {
+        let order = std::sync::atomic::Ordering::Relaxed;
+        let names = |backend: &Backend| -> Vec<String> {
+            tools_for_turn(backend).iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect()
+        };
+
+        crate::etudes::ETUDES_TURN.store(false, order);
+        let plain = names(&Backend::Claude);
+        assert!(plain.contains(&"pills".to_string()));
+        assert!(plain.contains(&"prepare_email".to_string()));
+        assert!(plain.contains(&"web_search".to_string()));
+        assert!(!plain.iter().any(|n| n.starts_with("etudes_")));
+
+        crate::etudes::ETUDES_TURN.store(true, order);
+        let studying = names(&Backend::Claude);
+        for tool in ["etudes_bilan", "etudes_cherche", "etudes_texte"] {
+            assert!(studying.contains(&tool.to_string()), "{tool} missing from {studying:?}");
+        }
+        // Anthropic's own web search is Anthropic's, and is declared once:
+        // two tools of the same name and the API refuses the whole turn.
+        assert_eq!(plain.iter().filter(|n| *n == "web_search").count(), 1);
+        let mut s = Settings::default();
+        s.chat_provider = "openrouter".into();
+        let elsewhere = tools_for_turn(&Backend::of(&s).unwrap());
+        // Every other provider is handed functions it can actually call, and
+        // nothing it cannot.
+        assert!(!elsewhere.iter().any(|t| t["name"] == "web_search"));
+        let translated = openai_compat::tools_for_openai(&elsewhere);
+        assert_eq!(translated.len(), elsewhere.len());
+        assert!(translated.iter().all(|t| t["type"] == "function"));
+        crate::etudes::ETUDES_TURN.store(false, order);
+    }
+
+    /// A row names what the call touched, and nothing it cannot know.
+    #[test]
+    fn a_tool_row_names_what_the_call_touched() {
+        let row = |name: &str, input: Value, out: &str, acted: bool| {
+            tool_call(name, &input, out, acted, Duration::from_millis(120))
+        };
+
+        let opened = row("open_app", json!({ "name": "Firefox" }), "Firefox opened", true);
+        assert_eq!(opened.target.as_deref(), Some("Firefox"));
+        assert_eq!(opened.ok, Some(true));
+        // Under a second: no "0s" on every single row.
+        assert_eq!(opened.seconds, None);
+        assert_eq!(opened.output, "Firefox opened");
+
+        // An app that is not there is a call that did not act.
+        assert_eq!(row("open_app", json!({ "name": "Zzz" }), "No app named Zzz", false).ok, Some(false));
+
+        // A tool that only reads: no tick, no cross — it did not act and was
+        // never asked to.
+        let read = row("service_info", json!({}), "{}", false);
+        assert_eq!((read.ok, read.target), (None, None));
+        assert_eq!(row("pills", json!({ "action": "list" }), "Stripe", false).ok, None);
+        assert_eq!(row("pills", json!({ "action": "add", "names": ["Stripe", "GitHub"] }), "ok", true).target.as_deref(), Some("Stripe, GitHub"));
+
+        // Never a count, always the words the user would recognise.
+        assert_eq!(row("music", json!({ "action": "search", "query": "Daft Punk" }), "ok", true).target.as_deref(), Some("Daft Punk"));
+        assert_eq!(row("music", json!({ "action": "next" }), "done", true).target.as_deref(), Some("next"));
+        assert_eq!(row("prepare_email", json!({ "recipient": "a@b.c" }), "ok", true).target.as_deref(), Some("a@b.c"));
+        assert_eq!(row("etudes_cherche", json!({ "mots": "死锁", "cours": "操作系统" }), "", false).target.as_deref(), Some("死锁 · 操作系统"));
+        assert_eq!(row("etudes_cherche", json!({ "mots": "死锁" }), "", false).target.as_deref(), Some("死锁"));
+        assert_eq!(row("etudes_texte", json!({ "cours": "操作系统", "motif": "第3章" }), "", false).target.as_deref(), Some("操作系统 · 第3章"));
+        assert_eq!(row("etudes_bilan", json!({}), "", false).target, None);
+        // An argument the model left blank is no target at all.
+        assert_eq!(row("open_app", json!({ "name": "  " }), "no name", false).target, None);
+
+        let slow = tool_call("etudes_cherche", &json!({ "mots": "x" }), "", false, Duration::from_secs(3));
+        assert_eq!(slow.seconds, Some(3));
+    }
+
+    /// The page reads these names, not Rust's (src/core/tools.ts).
+    #[test]
+    fn a_row_reaches_the_page_with_the_field_names_it_reads() {
+        let call = tool_call("open_app", &json!({ "name": "Code" }), "Code opened", true, Duration::from_secs(2));
+        let wire = serde_json::to_value(&call).unwrap();
+        assert_eq!(wire, json!({ "tool": "open_app", "target": "Code", "ok": true, "seconds": 2, "output": "Code opened" }));
+        // What a row has nothing to say about is left out, not sent as null:
+        // `ok: null` would draw a cross.
+        let read = serde_json::to_value(tool_call("service_info", &json!({}), "{}", false, Duration::ZERO)).unwrap();
+        assert_eq!(read, json!({ "tool": "service_info", "output": "{}" }));
+    }
+
+    /// The answer the conversation keeps: Claude's blocks carry its citations
+    /// and must survive; nobody else's format may reach another provider.
+    #[test]
+    fn the_history_keeps_each_providers_own_answer() {
+        let blocks = vec![json!({"type":"text","text":"Done."})];
+        assert_eq!(
+            Backend::Claude.assistant_message(&blocks, "Done."),
+            json!({"role":"assistant","content":[{"type":"text","text":"Done."}]})
+        );
+        // The call itself is not kept: the API refuses a history holding one
+        // with no result after it, and the result belonged to this turn.
+        let acted = vec![
+            json!({"type":"tool_use","id":"t1","name":"open_app","input":{"name":"Code"}}),
+            json!({"type":"text","text":"Opened."}),
+        ];
+        assert_eq!(
+            Backend::Claude.assistant_message(&acted, "Opened."),
+            json!({"role":"assistant","content":[{"type":"text","text":"Opened."}]})
+        );
+        let mut s = Settings::default();
+        s.chat_provider = "openrouter".into();
+        assert_eq!(
+            Backend::of(&s).unwrap().assistant_message(&blocks, "Done."),
+            json!({"role":"assistant","content":"Done."})
+        );
     }
 
     #[test]

@@ -89,8 +89,10 @@ fn models_endpoint(messages: &Url) -> Url {
 }
 
 /// The user's content blocks for one turn. File / window context rides along
-/// with the first message only, exactly like ClaudeService.chat().
-fn user_content(first: bool, context: Option<&ChatContext>, query: &str) -> Vec<Value> {
+/// with the first message only, exactly like ClaudeService.chat(). The chat's
+/// tool loop (chat.rs) builds its first message with this, so a dropped PDF
+/// still arrives as a document block when the turn may use tools.
+pub(crate) fn user_content(first: bool, context: Option<&ChatContext>, query: &str) -> Vec<Value> {
     let mut content: Vec<Value> = Vec::new();
     if first {
         match context {
@@ -138,15 +140,26 @@ pub fn response_text(content: &[Value]) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
-/// The content blocks to keep in the history and the text to show, or why there are none.
-fn interpret(response: &Value) -> Result<(Vec<Value>, String), String> {
-    // A policy decline comes back as HTTP 200 with stop_reason "refusal".
-    if response.get("stop_reason").and_then(Value::as_str) == Some("refusal") {
-        let why = response
+/// Why there is no answer, when the API declined the request outright — it
+/// comes back as HTTP 200 with stop_reason "refusal", so a caller that only
+/// looks at the content blocks reads a decline as an empty answer. The chat's
+/// tool loop asks this too (chat.rs).
+pub(crate) fn declined(response: &Value) -> Option<String> {
+    if response.get("stop_reason").and_then(Value::as_str) != Some("refusal") {
+        return None;
+    }
+    Some(
+        response
             .pointer("/stop_details/explanation")
             .and_then(Value::as_str)
             .map(str::to_string)
-            .unwrap_or_else(|| t("Claude declined this one."));
+            .unwrap_or_else(|| t("Claude declined this one.")),
+    )
+}
+
+/// The content blocks to keep in the history and the text to show, or why there are none.
+fn interpret(response: &Value) -> Result<(Vec<Value>, String), String> {
+    if let Some(why) = declined(response) {
         return Err(why);
     }
     let blocks = response
@@ -184,7 +197,7 @@ pub async fn send(
     // next turn has the right context.
     let plain = chat::plain_question(turn.first, context.as_ref(), &query);
     chat.commit(&turn, user, json!({ "role": "assistant", "content": blocks }), &plain, &text);
-    Ok(ChatReply { text })
+    Ok(ChatReply::text(text))
 }
 
 /// One question, one answer, no history: the dictation clean-up and the notes
@@ -215,19 +228,35 @@ pub async fn complete(model: &str, system: &str, user: &str, max_tokens: u32, ti
     Ok(text)
 }
 
-/// One turn of « OK Wings »'s conversation with tools: the API's whole answer
-/// (content blocks and stop_reason).
-pub async fn voice_turn(model: &str, system: &str, messages: &[Value], tools: &[Value]) -> Result<Value, String> {
+/// One turn of a conversation with tools — « OK Wings »'s or the chat's: the
+/// API's whole answer (content blocks and stop_reason), for the caller's loop
+/// to read.
+pub async fn tool_turn(
+    model: &str,
+    system: &str,
+    messages: &[Value],
+    tools: &[Value],
+    max_tokens: u32,
+    timeout: Duration,
+) -> Result<Value, String> {
     let key = secrets::get(KEY).ok_or_else(|| t("API key missing. Open settings."))?;
     let endpoint = endpoint()?;
-    let body = json!({
+    let mut body = json!({
         "model": model,
-        "max_tokens": 1024,
+        "max_tokens": max_tokens,
         "system": system,
         "messages": messages,
-        "tools": tools,
+        // As an ordinary turn: on a policy decline the API retries the same
+        // request on a fallback model inside the call, so a turn with tools in
+        // it is no more of a dead end than one without.
+        "fallbacks": "default",
     });
-    call_with_timeout(&endpoint, &key, &body, Duration::from_secs(45)).await
+    // The last round of the chat's loop asks for an answer with no tools at
+    // all, and the API refuses an empty list.
+    if !tools.is_empty() {
+        body["tools"] = json!(tools);
+    }
+    call_with_timeout(&endpoint, &key, &body, timeout).await
 }
 
 async fn call(endpoint: &Url, key: &str, body: &Value) -> Result<Value, String> {

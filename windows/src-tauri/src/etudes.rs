@@ -863,6 +863,118 @@ pub async fn decorate(query: &str) -> String {
     format!("{query}\n\n<etudes>\n{}\n</etudes>", clip(found.trim(), INJECTED).trim_end())
 }
 
+// ── The three tools of the chat ───────────────────────────────────────────────
+//
+// What rides under the question (`decorate`) is one search hi-wings chose. The
+// tools are the ones the model chooses, once it has read what it was given:
+// the page a hit came from, a second term the first answer suggested, today's
+// standing when the question turns out to be about a deadline. L4 of the
+// cahier asked for them and could not have them, the chat having had no loop
+// to run them in.
+//
+// All three only read, and all three read through StudyHub's own program, run
+// hidden. Nothing here writes to `studyhub.db`, logs in, or touches a session
+// file.
+
+/// What one tool of the chat's may spend. StudyHub answers in about a second;
+/// this is a ceiling for a cold interpreter on a slow disk, well under the
+/// minute the cahier allows, because the chat's loop may ask six times and the
+/// user is waiting in front of it.
+const TOOL_LIMIT: Duration = Duration::from_secs(30);
+
+/// The three Études tools, in Anthropic's shape. Offered only while the Études
+/// switch is on for the turn (chat.rs).
+pub fn tools() -> Vec<Value> {
+    vec![
+        serde_json::json!({
+            "name": "etudes_bilan",
+            "description": "Today's and tomorrow's standing from the user's own school data: the classes with their hours and rooms, the revision plan, the homework still to hand in with its deadline, the star cards due, the coming exams with their date and room, and the latest announcements. Call this for anything about when, where or what is due.",
+            "input_schema": { "type": "object", "properties": {} }
+        }),
+        serde_json::json!({
+            "name": "etudes_cherche",
+            "description": "Searches the user's course documents (lectures, slides, notes) and returns matching extracts as \"[id] course · document · unit : text\". A phrase search: give one term, the way the lectures name it — the Chinese term where there is one — not a sentence. Use it to find the pages an answer can be built on and cited.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "mots": { "type": "string", "description": "One term to search for, e.g. 死锁 or UML." },
+                    "cours": { "type": "string", "description": "Optional: the course name to search inside, as it appears in the extracts." }
+                },
+                "required": ["mots"]
+            }
+        }),
+        serde_json::json!({
+            "name": "etudes_texte",
+            "description": "The full text of a course's documents whose name contains a pattern, page by page, with the page or slide number. Use it after etudes_cherche to read a chapter around a hit. Long answers are cut off at the end.",
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "cours": { "type": "string", "description": "The course name exactly as the extracts give it, e.g. 操作系统." },
+                    "motif": { "type": "string", "description": "Optional: part of the document's name or path, e.g. 第3章." }
+                },
+                "required": ["cours"]
+            }
+        }),
+    ]
+}
+
+/// The StudyHub subcommand one tool call becomes — `Err` being what goes back
+/// to the model instead, and None meaning `name` is not one of these three.
+///
+/// Pure, and tested as such, because this is where the one thing that must
+/// never slip would slip: every one of these three is a subcommand that only
+/// reads, and nothing the model writes chooses which.
+fn tool_args(name: &str, input: &Value) -> Option<Result<Vec<String>, String>> {
+    let text = |key: &str| input[key].as_str().unwrap_or("").trim().to_string();
+    Some(match name {
+        "etudes_bilan" => Ok(vec!["bilan".into()]),
+        "etudes_cherche" => {
+            let term = text("mots");
+            if term.is_empty() {
+                return Some(Err("No term to search for: give one word, the one the lectures use.".into()));
+            }
+            let course = text("cours");
+            let mut args = vec!["cherche".to_string(), term];
+            if !course.is_empty() {
+                args.push(course);
+            }
+            Ok(args)
+        }
+        "etudes_texte" => {
+            let course = text("cours");
+            if course.is_empty() {
+                return Some(Err("No course named: give the course as the extracts write it.".into()));
+            }
+            Ok(vec!["texte".to_string(), course, text("motif")])
+        }
+        _ => return None,
+    })
+}
+
+/// Runs one of the three, or None when `name` is not one of theirs.
+///
+/// The answer is always something the model can read: a missing StudyHub and a
+/// search that found nothing both come back as a plain sentence, because a
+/// model handed an empty tool result invents what should have been in it.
+pub async fn run_tool(name: &str, input: &Value) -> Option<String> {
+    let args = match tool_args(name, input)? {
+        Ok(args) => args,
+        Err(said) => return Some(said),
+    };
+    if !database().is_file() {
+        return Some("StudyHub is not on this computer, so there are no course documents to read.".into());
+    }
+    let borrowed: Vec<&str> = args.iter().map(String::as_str).collect();
+    let answer = script(&borrowed, TOOL_LIMIT).await.unwrap_or_default();
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return Some("Nothing found for that. Say so rather than answering from memory.".into());
+    }
+    // The same ceiling as what rides under a question: a chapter of a lecture
+    // is longer than anything a model on this machine can hold.
+    Some(clip(answer, INJECTED).trim_end().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1349,6 +1461,56 @@ mod tests {
         }
         let asked = "Explique-moi le 银行家算法";
         assert_eq!(tauri::async_runtime::block_on(decorate(asked)), asked);
+    }
+
+    /// Every one of the three tools reaches a subcommand that only reads.
+    /// `sync`, `login` and `revue` write, log in and grade; nothing the model
+    /// can put in an argument may ever name one.
+    #[test]
+    fn the_three_tools_only_ever_read() {
+        const READS: [&str; 3] = ["bilan", "cherche", "texte"];
+        let declared = tools();
+        let names: Vec<&str> = declared.iter().filter_map(|t| t["name"].as_str()).collect();
+        assert_eq!(names, ["etudes_bilan", "etudes_cherche", "etudes_texte"]);
+        for tool in tools() {
+            assert!(tool["input_schema"]["type"] == "object", "{tool}");
+            let args = tool_args(tool["name"].as_str().unwrap(), &json!({ "mots": "x", "cours": "y" })).unwrap().unwrap();
+            assert!(READS.contains(&args[0].as_str()), "{args:?}");
+        }
+        // Not one of ours: the chat's loop goes on to the voice's five.
+        assert!(tool_args("open_app", &json!({ "name": "Code" })).is_none());
+        assert!(tool_args("etudes_sync", &json!({})).is_none());
+        // An argument cannot become a subcommand, whatever is in it.
+        let hostile = json!({ "mots": "sync", "cours": "login all" });
+        let args = tool_args("etudes_cherche", &hostile).unwrap().unwrap();
+        assert_eq!(args, ["cherche", "sync", "login all"]);
+    }
+
+    #[test]
+    fn a_tool_call_missing_its_argument_answers_instead_of_running() {
+        assert!(tool_args("etudes_cherche", &json!({ "mots": "  " })).unwrap().is_err());
+        assert!(tool_args("etudes_texte", &json!({})).unwrap().is_err());
+        // The course alone is enough; the pattern is optional and empty means
+        // every document of that course, which is what StudyHub does with it.
+        assert_eq!(
+            tool_args("etudes_texte", &json!({ "cours": "操作系统" })).unwrap().unwrap(),
+            ["texte", "操作系统", ""]
+        );
+        assert_eq!(tool_args("etudes_bilan", &json!({})).unwrap().unwrap(), ["bilan"]);
+    }
+
+    /// A tool that found nothing still answers in words: an empty result is
+    /// what a model fills in from memory, which is the one thing the course
+    /// instructions forbid.
+    #[test]
+    fn a_tool_always_answers_something_the_model_can_read() {
+        let said = tauri::async_runtime::block_on(run_tool("etudes_cherche", &json!({ "mots": "" })));
+        assert!(said.unwrap().contains("No term"));
+        assert!(tauri::async_runtime::block_on(run_tool("pills", &json!({}))).is_none());
+        if !database().is_file() {
+            let said = tauri::async_runtime::block_on(run_tool("etudes_bilan", &json!({}))).unwrap();
+            assert!(said.contains("StudyHub is not on this computer"), "{said}");
+        }
     }
 
     #[test]

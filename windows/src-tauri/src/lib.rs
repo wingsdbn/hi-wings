@@ -584,7 +584,7 @@ async fn chat_send(
     // test in progress is refused here, so no model is ever asked and there is
     // no answer to leak. Revision is offered in its place.
     if etudes == Some(true) && etudes::looks_like_graded_test(&query) {
-        return Ok(ChatReply { text: etudes::refusal() });
+        return Ok(ChatReply::text(etudes::refusal()));
     }
     // The two switches, in one path rather than two. Mail puts the latest
     // Outlook messages under the request (the system prompt then says how to
