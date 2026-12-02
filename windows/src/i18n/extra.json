@@ -1681,6 +1681,21 @@
       "ko": "체크한 서비스마다 페어링한 휴대폰에서 카드를 볼 수 있어요: 제목 하나와 짧은 줄 최대 3개, 읽기 전용이에요. 체크하기 전엔 아무것도 안 보여요. 주소, 제목, 링크, 키는 절대 안 보내요.",
       "ja": "チェックを入れると、ペアリング済みのスマートフォンでそのサービスのカードが見られます：見出しと最大 3 行の短いテキスト、読み取り専用です。チェックを入れるまで何も表示されません。アドレス、件名、リンク、キーが送られることはありません。"
     },
+    "Easy": {
+      "zh-Hans": "简单",
+      "hi": "आसान",
+      "es": "Fácil",
+      "ar": "سهل",
+      "fr": "Facile",
+      "bn": "সহজ",
+      "pt-BR": "Fácil",
+      "ru": "Легко",
+      "id": "Mudah",
+      "de": "Leicht",
+      "tr": "Kolay",
+      "ko": "쉬움",
+      "ja": "かんたん"
+    },
     "ElevenLabs key": {
       "zh-Hans": "ElevenLabs 密钥",
       "hi": "ElevenLabs कुंजी",
@@ -2040,6 +2055,21 @@
       "tr": "Bekleyen izin isteğine veya soruya git",
       "ko": "기다리는 권한 요청이나 질문으로 이동",
       "ja": "待機中の許可または質問へ移動"
+    },
+    "Hard": {
+      "zh-Hans": "困难",
+      "hi": "कठिन",
+      "es": "Difícil",
+      "ar": "صعب",
+      "fr": "Difficile",
+      "bn": "কঠিন",
+      "pt-BR": "Difícil",
+      "ru": "Сложно",
+      "id": "Sulit",
+      "de": "Schwer",
+      "tr": "Zor",
+      "ko": "어려움",
+      "ja": "むずかしい"
     },
     "Hears « OK Wings » here, without the internet.": {
       "zh-Hans": "在这台电脑上听到「OK Wings」，无需联网。",
@@ -2851,6 +2881,21 @@
       "ko": "대화를 열면 읽음으로 표시",
       "ja": "会話を開いたら既読にする"
     },
+    "Medium": {
+      "zh-Hans": "一般",
+      "hi": "मध्यम",
+      "es": "Media",
+      "ar": "متوسط",
+      "fr": "Moyen",
+      "bn": "মাঝারি",
+      "pt-BR": "Média",
+      "ru": "Средне",
+      "id": "Sedang",
+      "de": "Mittel",
+      "tr": "Orta",
+      "ko": "보통",
+      "ja": "ふつう"
+    },
     "Meeting": {
       "zh-Hans": "会议",
       "hi": "मीटिंग",
@@ -2895,6 +2940,21 @@
       "tr": "Mikrofon",
       "ko": "마이크",
       "ja": "マイク"
+    },
+    "Mini-quiz before the 14:00 class": {
+      "zh-Hans": "14:00 上课前的小测验",
+      "hi": "14:00 की कक्षा से पहले मिनी-क्विज़",
+      "es": "Mini-cuestionario antes de la clase de 14:00",
+      "ar": "اختبار قصير قبل حصة الساعة 14:00",
+      "fr": "Mini-quiz avant le cours de 14:00",
+      "bn": "14:00-এর ক্লাসের আগে মিনি-কুইজ",
+      "pt-BR": "Mini-quiz antes da aula das 14:00",
+      "ru": "Мини-тест перед занятием в 14:00",
+      "id": "Kuis singkat sebelum kelas pukul 14.00",
+      "de": "Mini-Quiz vor dem Kurs um 14:00",
+      "tr": "Saat 14.00 dersinden önce mini test",
+      "ko": "14:00 수업 전 미니 퀴즈",
+      "ja": "14:00 の授業前にミニテスト"
     },
     "Models the phone may use": {
       "zh-Hans": "手机可使用的模型",
@@ -4456,6 +4516,21 @@
       "ko": "결과",
       "ja": "結果"
     },
+    "Revision": {
+      "zh-Hans": "复习",
+      "hi": "दोहराव",
+      "es": "Repaso",
+      "ar": "المراجعة",
+      "fr": "Révision",
+      "bn": "পুনরাবৃত্তি",
+      "pt-BR": "Revisão",
+      "ru": "Повторение",
+      "id": "Pengulangan",
+      "de": "Wiederholung",
+      "tr": "Tekrar",
+      "ko": "복습",
+      "ja": "復習"
+    },
     "Saturday": {
       "zh-Hans": "星期六",
       "hi": "शनिवार",
@@ -6000,6 +6075,21 @@
       "tr": "Yapılacak değişiklik tam olarak bu: yalnızca durum satırı. Mevcut bir durum satırın varsa çalışmaya devam eder; hi-wings'nun aracısı onu senin için çalıştırır.",
       "ko": "바뀌는 건 딱 상태 표시줄뿐이에요. 이미 쓰고 있는 게 있으면 hi-wings 릴레이가 대신 실행해 줘서 계속 잘 돌아가요.",
       "ja": "変わるのはステータスラインだけです。すでにある場合もそのまま動作し、hi-wings のリレーが代わりに実行します。"
+    },
+    "This looks like a graded test in progress, and that is one thing I will not answer. Open the ★ cards on the Études card to revise the chapter instead, or ask me about the course once the test is over.": {
+      "zh-Hans": "这看起来像是正在进行的计分测验，而这是我唯一不会回答的事。请改为打开 Études 卡片上的 ★ 卡片来复习本章，或者等测验结束后再问我课程的内容。",
+      "hi": "यह चल रहा कोई अंकित परीक्षण जैसा लगता है, और यही एक चीज़ है जिसका मैं उत्तर नहीं दूँगा। इसके बजाय अध्याय दोहराने के लिए Études कार्ड पर ★ कार्ड खोलें, या परीक्षण समाप्त होने के बाद मुझसे पाठ्यक्रम के बारे में पूछें।",
+      "es": "Esto parece un examen calificado en curso, y es lo único que no voy a responder. En su lugar, abre las fichas ★ en la tarjeta Études para repasar el capítulo, o pregúntame sobre el curso cuando termine el examen.",
+      "ar": "يبدو هذا اختبارًا مُقيَّمًا قيد التنفيذ، وهذا هو الشيء الوحيد الذي لن أجيب عنه. افتح بطاقات ★ في بطاقة Études لمراجعة الفصل بدلًا من ذلك، أو اسألني عن المقرر بعد انتهاء الاختبار.",
+      "fr": "Cela ressemble à un test noté en cours, et c'est la seule chose à laquelle je ne répondrai pas. Ouvre plutôt les cartes ★ sur la carte Études pour réviser le chapitre, ou interroge-moi sur le cours une fois le test terminé.",
+      "bn": "এটি চলমান কোনও নম্বরযুক্ত পরীক্ষার মতো মনে হচ্ছে, আর এটিই একমাত্র বিষয় যার উত্তর আমি দেব না। বদলে অধ্যায়টি পুনরাবৃত্তি করতে Études কার্ডের ★ কার্ডগুলি খুলুন, বা পরীক্ষা শেষ হলে আমাকে কোর্স সম্পর্কে জিজ্ঞাসা করুন।",
+      "pt-BR": "Isto parece uma prova avaliada em andamento, e é a única coisa que eu não vou responder. Em vez disso, abra os cartões ★ no cartão Études para revisar o capítulo, ou me pergunte sobre a disciplina quando a prova terminar.",
+      "ru": "Похоже на оцениваемый тест, который идёт прямо сейчас, — и это единственное, на что я не отвечу. Лучше откройте карточки ★ на карточке Études, чтобы повторить главу, или спросите меня о курсе после теста.",
+      "id": "Ini tampak seperti tes bernilai yang sedang berlangsung, dan itulah satu hal yang tidak akan saya jawab. Buka kartu ★ di kartu Études untuk mengulang bab ini, atau tanyakan tentang mata kuliahnya setelah tes selesai.",
+      "de": "Das sieht nach einer laufenden bewerteten Prüfung aus, und das ist das Einzige, was ich nicht beantworte. Öffne stattdessen die ★-Karten auf der Études-Karte, um das Kapitel zu wiederholen, oder frag mich nach dem Kurs, sobald die Prüfung vorbei ist.",
+      "tr": "Bu, süren puanlı bir sınava benziyor ve cevaplamayacağım tek şey bu. Bunun yerine bölümü tekrar etmek için Études kartındaki ★ kartlarını aç ya da sınav bittikten sonra bana ders hakkında sor.",
+      "ko": "채점되는 시험이 진행 중인 것으로 보이며, 이것만은 답하지 않습니다. 대신 Études 카드의 ★ 카드를 열어 해당 장을 복습하거나, 시험이 끝난 뒤에 수업 내용을 물어보세요.",
+      "ja": "採点されるテストの最中のようです。これだけは答えません。代わりに Études カードの ★ カードを開いて章を復習するか、テストが終わってから授業について聞いてください。"
     },
     "This pairing is in use somewhere else. Press Pair again.": {
       "zh-Hans": "此配对正在别处使用。请点击“重新配对”。",
