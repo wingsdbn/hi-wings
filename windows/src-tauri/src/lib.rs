@@ -603,7 +603,8 @@ async fn chat_send(
     }
     mail::MAIL_TURN.store(mail_on, order);
     etudes::ETUDES_TURN.store(etudes_on, order);
-    let reply = chat::send(&app, &chat, &settings, query, context).await;
+    // The island draws a row for every tool the answer uses, so it may act.
+    let reply = chat::send(&app, &chat, &settings, query, context, true).await;
     mail::MAIL_TURN.store(false, order);
     etudes::ETUDES_TURN.store(false, order);
     reply

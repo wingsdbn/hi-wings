@@ -349,6 +349,14 @@ doit jamais agir deux fois. Un forfait CLI (Claude Code, Codex) garde son
 chemin intact : il lance ses propres outils sous ses propres permissions, et
 hi-wings ne lui en donne aucun.
 
+**Qui a droit d'agir.** L'île, parce qu'elle dessine une ligne par appel. La
+bulle du bureau (`bubble.rs`) demande en texte seul : elle a la place de
+quelques phrases et nulle part pour montrer ce qu'une réponse a touché, et
+agir là où aucune ligne ne se voit ne laisse aucun moment pour interrompre —
+ce qui est la raison d'être des lignes. Le paramètre `acts` de `chat::send`
+porte cette décision, à l'appel, là où l'on sait vers quelle fenêtre part la
+réponse.
+
 **Dans la transcription.** Chaque appel arrive à la page deux fois et dans la
 même forme (`ToolCall`, `src/core/tools.ts`) : en direct par un événement
 `chat-tool` dès qu'il est fini, puis avec le message (`message.tools`), qui est

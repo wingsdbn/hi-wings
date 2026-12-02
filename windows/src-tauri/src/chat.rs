@@ -433,15 +433,22 @@ fn is_inside(dir: &std::path::Path, path: &std::path::Path) -> bool {
 /// One chat turn with the provider chosen in the settings. Whatever the model
 /// asked to remember is taken out of the answer here, so it never reaches the
 /// screen whichever provider wrote it.
+///
+/// `acts` is for the window the answer is going to: the island draws a row for
+/// every tool call (src/core/tools.ts), the desktop bubble has room for a few
+/// sentences and nothing else. A turn nobody can watch is not given tools —
+/// acting where no row can be seen leaves no moment to interrupt, which is the
+/// whole reason the rows exist.
 pub async fn send(
     app: &AppHandle,
     chat: &Chat,
     settings: &Settings,
     query: String,
     context: Option<ChatContext>,
+    acts: bool,
 ) -> Result<ChatReply, String> {
     let asked = query.clone();
-    let reply = dispatch(app, chat, settings, query, context).await?;
+    let reply = dispatch(app, chat, settings, query, context, acts).await?;
     let text = memory::harvest(&asked, &reply.text);
     // The user has their answer; now read what they said back, in case the
     // model did not mark anything worth keeping. Only a model they run
@@ -458,6 +465,7 @@ async fn dispatch(
     settings: &Settings,
     query: String,
     context: Option<ChatContext>,
+    acts: bool,
 ) -> Result<ChatReply, String> {
     let context = context.map(checked_context).transpose()?;
     // The page attached something to this question on purpose: send it, even
@@ -480,8 +488,10 @@ async fn dispatch(
     // The answer may act: with tools, looping until it answers in words. A
     // provider or a model that will not take them gets the plain flow below,
     // which is what the chat has always done.
-    if let Some(reply) = with_tools(app, chat, &backend, &model, &query, context.as_ref()).await? {
-        return Ok(reply);
+    if acts {
+        if let Some(reply) = with_tools(app, chat, &backend, &model, &query, context.as_ref()).await? {
+            return Ok(reply);
+        }
     }
     match &backend {
         Backend::Claude => claude::send(chat, &model, query, context).await,

@@ -224,7 +224,9 @@ fn answer(app: &AppHandle, selection: &str) -> BubbleView {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let chat = Chat::default();
-        let _ = tx.send(chat::send(&app, &chat, &settings, query, None).await);
+        // Prose only: a bubble is a few sentences about a selection, with
+        // nowhere to show what an answer touched.
+        let _ = tx.send(chat::send(&app, &chat, &settings, query, None, false).await);
     });
     let turn = rx.recv().unwrap_or_else(|_| Err(crate::i18n::t("No response text.")));
     match turn {
