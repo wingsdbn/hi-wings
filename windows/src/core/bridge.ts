@@ -413,8 +413,8 @@ export const Bridge = {
 
   // ── Chat, files, secrets ──────────────────────────────────────────────────
   /** One chat turn. The API key and any file bytes never leave Rust. */
-  chatSend: (query: string, context: ChatContext | null, mail = false) =>
-    callOrThrow<{ text: string }>("chat_send", { query, context, mail }),
+  chatSend: (query: string, context: ChatContext | null, mail = false, etudes = false) =>
+    callOrThrow<{ text: string }>("chat_send", { query, context, mail, etudes }),
   chatReset: () => call<void>("chat_reset"),
   /**
    * The files a question may carry, for the `@` menu in the composer: the

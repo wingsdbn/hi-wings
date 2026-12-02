@@ -4084,7 +4084,8 @@ html[data-dir="rtl"] #views :is(.bubble, .reply .md-p, .reply .md-h, .reply .md-
   gap: 6px;
 }
 
-.mail-toggle {
+.mail-toggle,
+.etudes-toggle {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -4100,6 +4101,16 @@ html[data-dir="rtl"] #views :is(.bubble, .reply .md-p, .reply .md-h, .reply .md-
 .mail-toggle.on {
   background: rgba(47, 140, 255, 0.85);
   color: #fff;
+}
+
+/* The same switch in the Études pill's colour. */
+.etudes-toggle.on {
+  background: rgba(122, 90, 248, 0.85);
+  color: #fff;
+}
+
+.etudes-toggle[hidden] {
+  display: none;
 }
 
 .mail-plan {

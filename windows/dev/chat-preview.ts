@@ -36,6 +36,10 @@ State.integrations = {
         { course: "Algebra", title: "Exercise sheet 7", due: iso(now + 5 * day) },
       ],
       news: [{ course: "Physics", kind: "new grade" }],
+      cards: [
+        { id: 7, course: "Analysis II", front: "What does the mean value theorem say?", back: "There is a c in (a, b) with f'(c) = (f(b) − f(a)) / (b − a)." },
+        { id: 8, course: "Physics", front: "Units of thermal expansion?", back: "K⁻¹." },
+      ],
     },
     error: null, loaded: true, configured: true,
   },

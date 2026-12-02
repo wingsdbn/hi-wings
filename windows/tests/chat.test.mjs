@@ -334,12 +334,74 @@ test("no file is asked for until an @ is typed", async () => {
   assert.deepEqual(view.el.find(".cmd-row"), []);
 });
 
+// ── The Études switch ────────────────────────────────────────────────────────
+
+const withEtudes = (data) => {
+  State.integrations = { integration_etudes: { data, error: null, loaded: true, configured: true } };
+};
+
+test("the Études switch rides with the question, and only when it is on", async () => {
+  withEtudes({ deadlines: [], exams: [] });
+  answers.chat_send = () => Promise.resolve({ text: "ok" });
+  view.sync();
+  assert.ok(!$(".etudes-toggle").hidden);
+
+  type("what is due?");
+  press("Enter");
+  await flush();
+  assert.equal(sent("chat_send")[0].etudes, false);
+
+  $(".etudes-toggle").fire("click");
+  assert.ok($(".etudes-toggle").classList.contains("on"));
+  type("and the chapter?");
+  press("Enter");
+  await flush();
+  assert.equal(sent("chat_send")[1].etudes, true);
+  $(".etudes-toggle").fire("click");
+  State.integrations = {};
+});
+
+test("no course documents, no switch — and it goes off with it", () => {
+  withEtudes({});
+  view.sync();
+  $(".etudes-toggle").fire("click");
+  assert.ok($(".etudes-toggle").classList.contains("on"));
+  State.integrations = {};
+  view.sync();
+  assert.ok($(".etudes-toggle").hidden);
+  assert.ok(!$(".etudes-toggle").classList.contains("on"), "nothing carries a flag nobody can see");
+});
+
+test("a refused question reads as an answer, not as a turn that failed", async () => {
+  withEtudes({ deadlines: [] });
+  const refusal = "This looks like a graded test in progress, and that is one thing I will not answer.";
+  answers.chat_send = () => Promise.resolve({ text: refusal });
+  view.sync();
+  $(".etudes-toggle").fire("click");
+  type("question 3 of the test: what is the derivative of x²?");
+  press("Enter");
+  await flush();
+  view.sync();
+  assert.equal(State.view, "prompt", "no note card");
+  assert.equal(State.chatHistory[State.chatHistory.length - 1].content, refusal);
+  assert.deepEqual(view.el.find(".reply-stopped"), [], "nothing was stopped");
+  assert.ok($(".etudes-toggle").classList.contains("on"), "the switch stays as the user left it");
+  $(".etudes-toggle").fire("click");
+  State.integrations = {};
+});
+
 // ── The side panel ───────────────────────────────────────────────────────────
 
 test("the side panel belongs to the full screen and holds nothing when closed", () => {
   State.integrations = {
     integration_calcom: { data: { bookings: [], rangeStart: Date.now(), rangeEnd: Date.now() }, error: null, loaded: true, configured: true },
-    integration_etudes: { data: { deadlines: [], exams: [] }, error: null, loaded: true, configured: true },
+    integration_etudes: {
+      data: {
+        deadlines: [], exams: [],
+        cards: [{ id: 7, course: "Analysis II", front: "Mean value theorem?", back: "f'(c) = …" }],
+      },
+      error: null, loaded: true, configured: true,
+    },
   };
   view.sync();
   assert.ok($(".panel-btn").hidden, "no switch in the small panel");
@@ -360,6 +422,14 @@ test("the side panel belongs to the full screen and holds nothing when closed", 
   view.el.find(".panel-tab")[1].fire("click");
   assert.equal(view.el.find(".cal-card").length, 0);
   assert.equal(view.el.find(".int-card").length, 1);
+
+  // Études brings its ★ cards with it: the pill's own block, not a second one.
+  const links = () => view.el.find(".link-btn");
+  assert.equal(links().length, 1, "See");
+  links()[0].fire("click");
+  assert.equal(links().length, 3, "Easy, Medium, Hard");
+  links()[0].fire("click");
+  assert.deepEqual(sent("etudes_review")[0], { card: 7, grade: 3 });
 
   // Closed again, and on the way out of full screen: nothing left in the tree.
   $(".panel-btn").fire("click");

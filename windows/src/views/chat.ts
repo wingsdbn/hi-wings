@@ -57,9 +57,11 @@ const ETUDES = "integration_etudes";
 type PanelTab = "calendar" | "etudes";
 
 // Outside the view on purpose: the panel is where you left it the next time you
-// open the chat. Two booleans are the whole memory — nothing is stored on disk.
+// open the chat. Three values are the whole memory — nothing is stored on disk.
 let panelOpen = false;
 let panelTab: PanelTab = "calendar";
+/** The Études switch, the way `MailChat.on` carries the Mail one. */
+let etudesOn = false;
 
 let nextId = 1;
 
@@ -336,6 +338,19 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     MailChat.on = !MailChat.on;
     mailBtn.classList.toggle("on", MailChat.on);
   });
+  // The Études switch, beside it: on, the question is answered out of the
+  // user's own course documents (etudes.rs looks them up before the model is
+  // asked). A question that reads like a graded test in progress comes back
+  // refused — an ordinary answer, not a turn that failed.
+  const etudesBtn = h("button", {
+    class: "etudes-toggle",
+    title: tl("Lets the AI answer out of your course documents. A question that looks like a graded test in progress is refused."),
+  }, h("span", { text: "★" }), h("span", { text: "Études" }));
+  etudesBtn.addEventListener("click", () => {
+    etudesOn = !etudesOn;
+    etudesBtn.classList.toggle("on", etudesOn);
+  });
+  etudesBtn.classList.toggle("on", etudesOn);
   // The way in and out of full screen, in the chat's own chrome (Ctrl+F too).
   const fullBtn = h("button", { class: "full-btn" }, svg(ICONS.expand, 12, { stroke: 1.9 }));
   fullBtn.addEventListener("click", () => State.toggleChatFull());
@@ -354,6 +369,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     drawPanel();
   });
   const modelRow = h("div", { class: "model-row" }, modelBtn);
+  modelRow.prepend(etudesBtn);
   if (HOST_OS === "windows") modelRow.prepend(mailBtn);
   modelRow.prepend(h("div", { class: "chat-chrome" }, fullBtn, panelBtn, copyLast));
 
@@ -536,7 +552,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     attached = null;
 
     try {
-      const reply = await Bridge.chatSend(query, context, MailChat.on && HOST_OS === "windows");
+      const reply = await Bridge.chatSend(query, context, MailChat.on && HOST_OS === "windows", etudesOn);
       if (stopped === id) return id; // Escape got here first: the answer is dropped
       State.chatHistory.push({ id: nextId++, role: "assistant", content: reply.text });
       State.stateOverride = null;
@@ -899,6 +915,14 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       drawModelButton();
       // Nothing to copy before the first answer.
       copyLast.hidden = !State.chatHistory.some((m) => m.role === "assistant");
+      // No course documents to answer out of, no switch — and a switch that
+      // goes away goes off with it, so no turn carries a flag nobody can see.
+      const canEtudes = hasIntegrationData(ETUDES);
+      etudesBtn.hidden = !canEtudes;
+      if (!canEtudes && etudesOn) {
+        etudesOn = false;
+        etudesBtn.classList.remove("on");
+      }
       fullBtn.replaceChildren(svg(State.chatFull ? ICONS.shrink : ICONS.expand, 12, { stroke: 1.9 }));
       fullBtn.title = t(State.chatFull ? STRINGS.leaveFullScreen : STRINGS.fullScreen);
 
