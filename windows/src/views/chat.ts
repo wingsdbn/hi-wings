@@ -623,6 +623,10 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   function interrupt() {
     if (!sending) return;
     stopped = turnId;
+    // Rust forgets the turn too. Without this the page dropped a half-written
+    // answer while the conversation kept the whole of it, and the next question
+    // was answered on top of what had just been rejected.
+    void Bridge.chatStop();
     sending = false;
     pendingText = null;
     // The streamed row goes; the message that replaces it is drawn by the

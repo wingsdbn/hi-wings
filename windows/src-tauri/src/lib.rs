@@ -642,6 +642,17 @@ fn chat_reset(chat: State<Chat>) {
     chat.reset();
 }
 
+/// Escape while an answer is coming (views/chat.ts `interrupt`).
+///
+/// The page keeps the half-written answer on the screen, which is right — it
+/// is still an answer. This makes Rust agree: the turn is not recorded, so the
+/// next question is not answered on top of words the user rejected, and the
+/// tool loop stops touching anything it had asked for.
+#[tauri::command]
+fn chat_stop(chat: State<Chat>) {
+    chat.stop();
+}
+
 /// Copies a dropped file into the inbox and reports its name back.
 #[tauri::command]
 fn ingest_file(path: String) -> Result<DroppedFile, String> {
@@ -743,6 +754,13 @@ fn etudes_login() {
 #[tauri::command]
 async fn etudes_review(card: i64, grade: i64) {
     etudes::review(card, grade).await;
+}
+
+/// « Synchronise now » in the Études card. `false` means too soon — ten
+/// minutes between runs — and the card says so rather than pretending.
+#[tauri::command]
+async fn etudes_sync() -> bool {
+    etudes::sync().await
 }
 
 /// Refresh buttons in the integration cards.
@@ -1019,6 +1037,7 @@ pub fn run() {
             local_connect,
             local_set_key,
             chat_reset,
+            chat_stop,
             chat::chat_files,
             ingest_file,
             secret_present,
@@ -1030,6 +1049,7 @@ pub fn run() {
             refresh_integration,
             etudes_login,
             etudes_review,
+            etudes_sync,
             github_refresh,
             open_n8n,
             open_settings_window,

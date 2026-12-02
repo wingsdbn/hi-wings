@@ -106,6 +106,11 @@ struct Conversation {
     /// first question, or an `@` mention on any of them — so what it asks for
     /// is sent instead of being quietly dropped after the opening turn.
     carry_context: bool,
+    /// Escape landed on the turn in flight. Set by `stop`, cleared by the next
+    /// `begin`, read by `commit` — the one place every provider and the tool
+    /// loop both pass through, which is why the guard lives there and not in
+    /// four callers.
+    stopped: bool,
 }
 
 /// What a provider needs to build one turn.
@@ -126,6 +131,27 @@ impl Chat {
         *c = Conversation { epoch, ..Default::default() };
     }
 
+    /// Escape while an answer is coming.
+    ///
+    /// The turn in flight is abandoned: `commit` refuses it, so the model is
+    /// never told what the user stopped — until this existed, the page dropped
+    /// a half-written answer while Rust quietly recorded the whole of it, and
+    /// the next question was answered on top of words the user had rejected.
+    /// Every turn before it stays, which is what `reset` would have thrown
+    /// away.
+    ///
+    /// The provider call itself is not aborted: it finishes into nothing. What
+    /// it would have cost is already spent by the time Escape is pressed.
+    pub fn stop(&self) {
+        self.inner.lock().unwrap().stopped = true;
+    }
+
+    /// True once Escape has landed on the turn in flight: the loop stops
+    /// asking for more and, above all, stops running tools.
+    pub fn is_stopped(&self) -> bool {
+        self.inner.lock().unwrap().stopped
+    }
+
     /// The next turn carries whatever context comes with it, wherever it sits
     /// in the conversation. Consumed by the next `begin`.
     pub fn carry_context(&self) {
@@ -141,6 +167,8 @@ impl Chat {
             c.owner = Some(provider.to_string());
         }
         let carry = std::mem::take(&mut c.carry_context);
+        // A new question is not stopped: whatever Escape ended is over.
+        c.stopped = false;
         Turn {
             epoch: c.epoch,
             provider: provider.to_string(),
@@ -154,7 +182,7 @@ impl Chat {
     /// recorded, so the history always matches what the model saw.
     pub fn commit(&self, turn: &Turn, user: Value, assistant: Value, user_text: &str, answer: &str) {
         let mut c = self.inner.lock().unwrap();
-        if c.epoch != turn.epoch || c.owner.as_deref() != Some(turn.provider.as_str()) {
+        if c.epoch != turn.epoch || c.owner.as_deref() != Some(turn.provider.as_str()) || c.stopped {
             return;
         }
         c.native.push(user);
@@ -629,6 +657,11 @@ async fn with_tools(
     for round in 0..=MAX_TOOL_ROUNDS {
         let offered: &[Value] = if offers_tools(round) { &tools } else { &[] };
         let streamed = |visible: String| {
+            // Escape took the streamed row off the screen; a delta arriving
+            // after it would draw a new one under the stopped answer.
+            if chat.is_stopped() {
+                return;
+            }
             let _ = app.emit_to(crate::island::WINDOW_LABEL, "chat-delta", visible);
         };
         let answer = match backend.turn(model, &system, &messages, offered, streamed).await {
@@ -670,8 +703,19 @@ async fn with_tools(
         if uses.is_empty() || offered.is_empty() {
             break;
         }
+        // Escape, between the answer and the tools it asked for: the turn is
+        // over and nothing it named is touched. This is the check that matters
+        // most of the three — the others only save a round trip, this one is
+        // the difference between a stopped turn and a turn that goes on acting
+        // after the user said no.
+        if chat.is_stopped() {
+            break;
+        }
         let mut results = Vec::new();
         for use_ in uses {
+            if chat.is_stopped() {
+                break;
+            }
             let name = use_["name"].as_str().unwrap_or("").to_string();
             let input = use_["input"].clone();
             let began = Instant::now();
@@ -692,6 +736,14 @@ async fn with_tools(
         }
     }
 
+    // A stopped turn is not recorded and not answered: `commit` would refuse
+    // it anyway, and the page has already drawn what it kept.
+    // Not a translated string: the page stopped this turn itself and drops
+    // whatever comes back, so nobody ever reads it.
+    if chat.is_stopped() {
+        crate::log::line("chat: stopped; the turn is not recorded".to_string());
+        return Err("stopped".into());
+    }
     if text.trim().is_empty() {
         return Err(crate::i18n::t("No response text."));
     }
@@ -842,6 +894,29 @@ mod tests {
         let _other = chat.begin("google");
         chat.commit(&t, json!({"role":"user","content":"q"}), json!({"role":"assistant","content":"a"}), "q", "a");
         assert!(chat.begin("google").first);
+    }
+
+    #[test]
+    fn a_turn_the_user_stopped_is_not_remembered_and_the_ones_before_it_are() {
+        let chat = Chat::default();
+        let first = chat.begin("openai");
+        chat.commit(&first, json!({"role":"user","content":"q1"}), json!({"role":"assistant","content":"a1"}), "q1", "a1");
+
+        // Escape, mid-answer. Rust must drop this turn — the page already
+        // dropped it — while keeping the one before, which `reset` would not.
+        let stopped = chat.begin("openai");
+        chat.stop();
+        assert!(chat.is_stopped());
+        chat.commit(&stopped, json!({"role":"user","content":"q2"}), json!({"role":"assistant","content":"a2"}), "q2", "a2");
+
+        let next = chat.begin("openai");
+        // A new question is not stopped, and sees q1/a1 only.
+        assert!(!chat.is_stopped());
+        assert!(!next.first, "the conversation did not start over");
+        assert_eq!(next.history.len(), 2);
+        let seen = serde_json::to_string(&next.history).unwrap();
+        assert!(seen.contains("a1"));
+        assert!(!seen.contains("a2"), "the model was told what the user stopped: {seen}");
     }
 
     #[test]

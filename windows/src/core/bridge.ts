@@ -424,6 +424,18 @@ export const Bridge = {
     callOrThrow<{ text: string; tools?: ToolCall[] }>("chat_send", { query, context, mail, etudes }),
   chatReset: () => call<void>("chat_reset"),
   /**
+   * Escape while an answer is coming. The page keeps what arrived; this tells
+   * Rust to forget the turn, so the model is not answered on top of words the
+   * user stopped, and the tool loop stops acting on what it had asked for.
+   */
+  chatStop: () => call<void>("chat_stop"),
+  /**
+   * « Synchronise now » in the Études card. `false` means Rust refused it for
+   * being too soon: one user-asked run per ten minutes, on top of StudyHub's
+   * own two-hourly round.
+   */
+  etudesSync: () => call<boolean>("etudes_sync"),
+  /**
    * The files a question may carry, for the `@` menu in the composer: the
    * island's own copies of what was dropped on it, newest first. Rust reads
    * them through the same check it applies when the turn is sent, so the menu
