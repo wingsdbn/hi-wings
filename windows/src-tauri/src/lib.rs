@@ -586,26 +586,27 @@ async fn chat_send(
     if etudes == Some(true) && etudes::looks_like_graded_test(&query) {
         return Ok(ChatReply { text: etudes::refusal() });
     }
-    // The chat's Mail switch: the latest Outlook messages ride under the request, and the
-    // system prompt says how to write a plan (mail/plan.rs) that runs only after a click.
-    if mail == Some(true) {
-        let query = mail::decorate(&query).await;
-        mail::MAIL_TURN.store(true, std::sync::atomic::Ordering::Relaxed);
-        let reply = chat::send(&app, &chat, &settings, query, context).await;
-        mail::MAIL_TURN.store(false, std::sync::atomic::Ordering::Relaxed);
-        return reply;
+    // The two switches, in one path rather than two. Mail puts the latest
+    // Outlook messages under the request (the system prompt then says how to
+    // write a plan that runs only after a click); Études looks the course
+    // documents up before the model is asked, because the chat has no tool-use
+    // loop. Either may be on, and so may both: a branch per switch returned
+    // early and quietly dropped the second one.
+    let order = std::sync::atomic::Ordering::Relaxed;
+    let (mail_on, etudes_on) = (mail == Some(true), etudes == Some(true));
+    let mut query = query;
+    if mail_on {
+        query = mail::decorate(&query).await;
     }
-    // The Études switch, the same way: the chat has no tool-use loop, so the
-    // course documents are looked up before the model is asked and ride under
-    // the question (etudes.rs).
-    if etudes == Some(true) {
-        let query = etudes::decorate(&query).await;
-        etudes::ETUDES_TURN.store(true, std::sync::atomic::Ordering::Relaxed);
-        let reply = chat::send(&app, &chat, &settings, query, context).await;
-        etudes::ETUDES_TURN.store(false, std::sync::atomic::Ordering::Relaxed);
-        return reply;
+    if etudes_on {
+        query = etudes::decorate(&query).await;
     }
-    chat::send(&app, &chat, &settings, query, context).await
+    mail::MAIL_TURN.store(mail_on, order);
+    etudes::ETUDES_TURN.store(etudes_on, order);
+    let reply = chat::send(&app, &chat, &settings, query, context).await;
+    mail::MAIL_TURN.store(false, order);
+    etudes::ETUDES_TURN.store(false, order);
+    reply
 }
 
 /// The models a provider offers, for the picker in the chat view. Only asked
