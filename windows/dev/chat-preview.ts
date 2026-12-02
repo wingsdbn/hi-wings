@@ -46,7 +46,16 @@ State.integrations = {
 };
 State.chatHistory = [
   { id: 1, role: "user", content: "What is left this week?" },
-  { id: 2, role: "assistant", content: "Two things are due:\n\n- the **physics** lab report, tomorrow\n- exercise sheet 7, Friday\n\nAnalysis II is in three days." },
+  {
+    id: 2,
+    role: "assistant",
+    content: "Two things are due:\n\n- the **physics** lab report, tomorrow\n- exercise sheet 7, Friday\n\nAnalysis II is in three days.",
+    // What the answer did on the way, so a row can be looked at for real.
+    tools: [
+      { tool: "etudes_bilan", seconds: 2, output: "# Bilan du mardi 02/12/2026\n\n## Cours — Aujourd'hui (semaine 12)\n- 14:00–15:40 操作系统 · 南院-博学东楼-404" },
+      { tool: "etudes_cherche", target: "热膨胀", output: "[1] Physics · ChO4.pdf · 12 : 热膨胀系数 α …\n[2] Physics · TP4.docx · 3 : mesure de l'allongement …" },
+    ],
+  },
   { id: 3, role: "user", content: "Draft the report's introduction." },
   { id: 4, role: "assistant", content: "Here is a start:\n\n```ts\nconst thermalExpansion = (l0: number, a: number, dt: number) => l0 * (1 + a * dt);\n```\n\nIt stops there — the stop is kept, not thrown away.", stopped: true },
 ];
