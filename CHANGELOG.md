@@ -7,6 +7,31 @@ Everything below the horizontal rule is Coucou's own history, kept as it is:
 it is the history of the code hi-wings inherited, and the names in it are the
 contributors who wrote that code.
 
+### 0.6.3 — unreleased
+
+- **Plume may write to you first.** Settings → General → "When Plume writes to
+  you". A heartbeat looks at what the app has already read — unread mail from a
+  sender you marked, a booking about to start, an agent that has been waiting
+  for your approval for over ten minutes — asks the model whether any of it is
+  worth interrupting you for, and above a threshold has Plume say **one
+  sentence** in the island.
+
+  Three guard rails, and they are not negotiable:
+
+  - **nothing by default**: it is off at install, and you open the door;
+  - **a hard ceiling**: three times a day, settable from one to ten, counted per
+    calendar day and kept on disk, so a restart cannot reset it;
+  - **one channel only**: the island. Nothing leaves the machine — no WhatsApp,
+    no Windows notification, no mail.
+
+  And a check in Rust, not a model: no sentence carrying a file path, the
+  contents of a file, a web address or a value shaped like a key ever gets out.
+  If the model writes one, it is dropped and the log says so.
+
+  The same fact is never said twice, and a fact judged "not urgent" is judged
+  again once it changes — a booking two hours out comes back when it is ten
+  minutes out. Quiet hours too, 22:00 to 08:00 by default.
+
 ### 0.6.2
 
 - **What a file says is never an order.** A turn that reads your folder reads
@@ -141,7 +166,8 @@ contributors who wrote that code.
   `default` wasted a measurement.)
 
   And the folder is now on screen while something is happening in it, above
-  the waiting dots: *Reading in D:epos\mon-projet*, *Working in* it, or
+  the waiting dots: *Reading in D:
+epos\mon-projet*, *Working in* it, or
   *Working in* it *and asking you before each command*. The line comes from
   Rust, not from the settings, because whether the folder applies to a turn
   depends on the rung, on whether a file was dropped and on the provider — a

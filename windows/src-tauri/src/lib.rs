@@ -36,6 +36,7 @@ mod openai_compat;
 mod phone_link;
 mod pipe;
 mod platform;
+mod proactive;
 #[cfg(target_os = "linux")]
 mod portal;
 mod recap;
@@ -1218,6 +1219,8 @@ pub fn run() {
             shortcuts::apply(&handle, &loaded.shortcuts);
             // New versions: nothing goes to GitHub until the user agrees (update.rs).
             update::start(handle.clone());
+            // Chantier C, island channel: off until David turns it on.
+            proactive::start(&handle);
             if loaded.autostart {
                 // Login items written before 0.5 start hi-wings without --autostart:
                 // writing it again adds it, so the window stays hidden at login.

@@ -85,6 +85,34 @@ fn rt() -> MutexGuard<'static, Runtime> {
     .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Unread messages from a marked sender, as « Name : subject ». For
+/// proactive.rs, which may interrupt David only over a fact he can check.
+/// Never the address, never the body: a sender's name and a subject are what
+/// the island already shows. Empty when Outlook is closed or nothing is
+/// marked.
+pub fn unread_from_marked() -> Vec<String> {
+    let rt = rt();
+    let vip = rt.store.settings.vip.clone();
+    if vip.is_empty() {
+        return Vec::new();
+    }
+    rt.last
+        .iter()
+        .filter(|message| message.unread)
+        .filter(|message| {
+            let facts = crate::mail::triage::Facts {
+                sender_name: message.sender_name.clone(),
+                address: message.address.clone(),
+                subject: message.subject.clone(),
+                account: message.account.clone(),
+                text: None,
+            };
+            crate::mail::triage::vip_hit(&facts, &vip).is_some()
+        })
+        .map(|message| format!("{} : {}", message.sender_name, message.subject))
+        .collect()
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

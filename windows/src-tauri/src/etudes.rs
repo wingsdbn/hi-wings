@@ -354,7 +354,7 @@ fn minutes_at(date: &str, time: &str) -> Option<i64> {
     minutes(&format!("{date} {time:0>5}"))
 }
 
-fn now_minutes() -> i64 {
+pub(crate) fn now_minutes() -> i64 {
     let t = crate::platform::local_time();
     days_from_civil(t.year.into(), t.month.into(), t.day.into()) * 1440
         + i64::from(t.hour) * 60
@@ -377,7 +377,7 @@ fn eve_of(at: i64) -> i64 {
 }
 
 /// `"22:00"` → 1320. Anything else is not a time.
-fn minute_of_day(hhmm: &str) -> Option<i64> {
+pub(crate) fn minute_of_day(hhmm: &str) -> Option<i64> {
     let (h, m) = hhmm.trim().split_once(':')?;
     let (h, m) = (h.trim().parse::<i64>().ok()?, m.trim().parse::<i64>().ok()?);
     (h <= 23 && m <= 59).then_some(h * 60 + m)
@@ -393,7 +393,7 @@ fn quiet_hours(prefs: &EtudesReminders) -> Option<(i64, i64)> {
 /// Whether `now` falls inside the quiet window. An end before its start runs
 /// through midnight (22:00 → 07:00), which is how a night of silence is asked
 /// for; the start is silent, the end is not.
-fn in_quiet(now: i64, from: i64, to: i64) -> bool {
+pub(crate) fn in_quiet(now: i64, from: i64, to: i64) -> bool {
     let m = now.rem_euclid(1440);
     if from < to {
         (from..to).contains(&m)

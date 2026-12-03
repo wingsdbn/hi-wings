@@ -24,6 +24,15 @@ fn active(app: &AppHandle) -> bool {
     !integrations::PAUSED.load(std::sync::atomic::Ordering::Relaxed) && integrations::enabled(app, ID)
 }
 
+/// The last bookings read, for proactive.rs. The poll sends them straight to
+/// the webview, which has no way to hand them back to Rust, so the beat keeps
+/// its own copy here — the same shape `etudes::remembered` has.
+static LAST: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+
+pub fn remembered() -> Option<Value> {
+    LAST.lock().ok().and_then(|held| held.clone())
+}
+
 pub async fn poll(app: AppHandle) {
     if !active(&app) { return; }
     let Some(key) = crate::secrets::get("calcom-api-key") else { return; };
@@ -31,6 +40,9 @@ pub async fn poll(app: AppHandle) {
         .unwrap_or_else(|_| Err(crate::i18n::t("No response text.")));
     if !active(&app) { return; }
     let (data, error) = match result { Ok(data) => (data, None), Err(error) => (json!({}), Some(error)) };
+    if error.is_none() {
+        if let Ok(mut held) = LAST.lock() { *held = Some(data.clone()); }
+    }
     integrations::emit(&app, IntegrationUpdate { id: ID, data, error, event: None });
 }
 

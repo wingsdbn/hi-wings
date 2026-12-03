@@ -187,6 +187,23 @@ async function main() {
   island.onWake = checkRecap;
   await onEvent<null>("recap-check", checkRecap);
 
+  // Chantier C, the island channel: Plume writes first. Rust has already
+  // judged the fact, counted it against the day's ceiling and refused any
+  // sentence carrying a path, a file or a key (proactive.rs). All that is
+  // left here is to pick a quiet moment — never over a waiting approval,
+  // never while paused, never over an island the user has open — and to let
+  // the note close itself, so nothing of this ever needs a click.
+  await onEvent<{ text: string }>("plume-says", (said) => {
+    const text = said?.text?.trim();
+    if (!text || State.paused || State.pendingApproval) return;
+    if (State.mode === "expanded") return;
+    State.noteMessage = text;
+    island.alert("note");
+    window.setTimeout(() => {
+      if (State.mode === "expanded" && State.view === "note") island.collapse();
+    }, 12000);
+  });
+
   island.launch();
 
   // In a plain browser there is no wake strip behind the cursor: make the whole

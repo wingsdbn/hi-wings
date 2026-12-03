@@ -63,6 +63,19 @@ pub enum Reply {
 #[derive(Default)]
 pub struct Pending(pub Mutex<HashMap<String, mpsc::Sender<Reply>>>);
 
+impl Pending {
+    /// The requests still waiting for a click, by id. proactive.rs watches
+    /// this list across beats to tell how long an agent has been stuck; the
+    /// payload (tool, command) stays in the island, so nothing an agent wrote
+    /// can reach a message from here.
+    pub fn waiting(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .map(|held| held.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
 static COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// `\\.\pipe\hiwings-<sid>` — must match hiwings-hook's `pipe_path()` exactly.

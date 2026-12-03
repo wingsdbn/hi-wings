@@ -147,6 +147,44 @@ pub struct Settings {
     /// than six keys: the whole of the Études reminders is one line of
     /// settings.json, and adding a seventh switch later costs nothing here.
     pub etudes_reminders: EtudesReminders,
+
+    /// Settings -> Quand Plume t'ecrit : the heartbeat that lets Plume speak
+    /// first in the island (proactive.rs). Off until David turns it on, and a
+    /// hard ceiling on how often, because an agent that talks too much is
+    /// uninstalled in three days.
+    pub proactive: Proactive,
+}
+
+/// When Plume may write first, and how often. Island only: nothing here can
+/// send anything off the machine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Proactive {
+    /// Off at install. Every door is opened by David himself.
+    pub on: bool,
+    /// How many times a day Plume may speak first. Counted per calendar day.
+    pub cap: u8,
+    /// The model scores a fact 0-10; below this, Plume stays quiet.
+    pub threshold: u8,
+    /// Minutes between two beats. Never below 15: see proactive::BEAT_FLOOR.
+    pub every_minutes: u32,
+    /// `HH:MM`. Same rule as the Etudes quiet hours: an end before its start
+    /// runs through midnight, and equal ends mean no quiet hours at all.
+    pub quiet_from: String,
+    pub quiet_to: String,
+}
+
+impl Default for Proactive {
+    fn default() -> Self {
+        Self {
+            on: false,
+            cap: 3,
+            threshold: 7,
+            every_minutes: 60,
+            quiet_from: "22:00".into(),
+            quiet_to: "08:00".into(),
+        }
+    }
 }
 
 /// A switch per kind of reminder, and the quiet hours they all obey.
@@ -260,6 +298,7 @@ impl Default for Settings {
             closed_island: "plume".into(),
             agy_approvals_enabled: false,
             etudes_reminders: EtudesReminders::default(),
+            proactive: Proactive::default(),
         }
     }
 }
@@ -575,6 +614,14 @@ mod tests {
     "revision": false,
     "quietFrom": "23:30",
     "quietTo": "06:15"
+  },
+  "proactive": {
+    "on": true,
+    "cap": 1,
+    "threshold": 9,
+    "everyMinutes": 120,
+    "quietFrom": "21:00",
+    "quietTo": "07:30"
   }
 }"##;
 
@@ -1104,6 +1151,7 @@ mod tests {
                 "closedIsland",
                 "agyApprovalsEnabled",
                 "etudesReminders",
+                "proactive",
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);

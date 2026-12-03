@@ -203,6 +203,28 @@ export interface Settings {
    * (etudes.rs); this only carries the switches to the settings window.
    */
   etudesReminders: EtudesReminders;
+
+  /**
+   * Settings → Quand Plume t'écrit: the heartbeat that lets Plume speak first
+   * in the island. Rust decides and raises it (proactive.rs); this only
+   * carries the switches to the settings window.
+   */
+  proactive: Proactive;
+}
+
+/** When Plume may write first, and how often. The island is the only channel. */
+export interface Proactive {
+  /** Off at install: every door is opened by David himself. */
+  on: boolean;
+  /** How many times a day Plume may speak first. */
+  cap: number;
+  /** The model scores a fact 0–10; below this, Plume stays quiet. */
+  threshold: number;
+  /** Minutes between two beats. Rust never goes below fifteen. */
+  everyMinutes: number;
+  /** `HH:MM`. Two equal (or unreadable) ends mean no quiet hours at all. */
+  quietFrom: string;
+  quietTo: string;
 }
 
 export interface EtudesReminders {
@@ -258,6 +280,10 @@ export const DEFAULT_SETTINGS: Settings = {
   etudesReminders: {
     exams: true, labs: true, homework: true, logins: true, revision: true,
     quietFrom: "22:00", quietTo: "07:00",
+  },
+  proactive: {
+    on: false, cap: 3, threshold: 7, everyMinutes: 60,
+    quietFrom: "22:00", quietTo: "08:00",
   },
 };
 

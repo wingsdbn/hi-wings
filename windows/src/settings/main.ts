@@ -1123,6 +1123,72 @@ function etudesReminderRows(): HTMLElement[] {
   ];
 }
 
+/**
+ * Chantier C — « Quand Plume t'écrit ». The island is the only channel: no
+ * WhatsApp, no Windows notification, no mail. Rust holds the ceiling and the
+ * judgement (proactive.rs); these rows only carry the switches.
+ */
+function proactiveSection(): HTMLElement {
+  // A settings.json written before 0.6.3 has none of this.
+  settings.proactive = { ...DEFAULT_SETTINGS.proactive, ...settings.proactive };
+
+  function set<K extends keyof typeof settings.proactive>(key: K, value: (typeof settings.proactive)[K]) {
+    settings.proactive = { ...settings.proactive, [key]: value };
+    void save();
+  }
+
+  function number(key: "cap" | "threshold" | "everyMinutes", min: number, max: number): HTMLInputElement {
+    const input = h("input", {
+      type: "number", min: String(min), max: String(max),
+      style: "width:64px", value: String(settings.proactive[key]),
+    }) as HTMLInputElement;
+    input.addEventListener("change", () => {
+      const next = Math.max(min, Math.min(max, Number(input.value) || min));
+      input.value = String(next);
+      set(key, next);
+    });
+    return input;
+  }
+
+  // <input type="time"> speaks the user's locale and their 12- or 24-hour
+  // clock on its own, same as the Études quiet hours.
+  function quiet(key: "quietFrom" | "quietTo"): HTMLElement {
+    const input = h("input", { type: "time", value: settings.proactive[key] }) as HTMLInputElement;
+    input.addEventListener("change", () => set(key, input.value));
+    return input;
+  }
+
+  return h(
+    "section",
+    {},
+    h("h2", {}, h("span", { text: t("When Plume writes to you") })),
+    h("div", { class: "row" },
+      h("label", { text: t("Let Plume speak first") }),
+      toggle(settings.proactive.on, (on) => set("on", on)),
+    ),
+    h("div", { class: "hint", text: t("Plume may say one sentence in the island when something he already knows is worth your attention: unread mail from a marked sender, a booking about to start, an agent waiting for your approval. Nothing is sent anywhere — the island is the only channel.") }),
+    h("div", { class: "row" },
+      h("label", { style: "min-width:104px", text: t("At most") }),
+      number("cap", 1, 10),
+      h("span", { class: "hint", text: t("times a day") }),
+    ),
+    h("div", { class: "row" },
+      h("label", { style: "min-width:104px", text: t("Only above") }),
+      number("threshold", 1, 10),
+      h("span", { class: "hint", text: t("out of ten — higher means he interrupts less") }),
+    ),
+    h("div", { class: "row" },
+      h("label", { style: "min-width:104px", text: t("Look every") }),
+      number("everyMinutes", 15, 720),
+      h("span", { class: "hint", text: t("minutes") }),
+    ),
+    h("div", { class: "row" },
+      h("label", { style: "min-width:104px", text: t("Quiet hours") }),
+      quiet("quietFrom"), quiet("quietTo"),
+    ),
+  );
+}
+
 function integrationsSection(present: Record<string, boolean>): HTMLElement {
   const note = h("div", { class: "hint" });
   const list = h("div", { style: "display:flex;flex-direction:column;gap:14px" });
@@ -1763,7 +1829,7 @@ async function render() {
   generalSync = null;
   clear(root);
   const sections: Partial<Record<PageId, () => HTMLElement[]>> = {
-    general: () => [generalSection()],
+    general: () => [generalSection(), proactiveSection()],
     pills: () => [activePillsSection(connected)],
     agents: () => [claudeSection(status), agentsSection(agents), planSection(status)],
     chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey), personaSection(), agentFolderSection(), memorySection()],
