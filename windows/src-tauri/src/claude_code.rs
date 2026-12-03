@@ -93,7 +93,7 @@ pub fn exe() -> Option<PathBuf> {
     static CHOSEN: OnceLock<Option<PathBuf>> = OnceLock::new();
     CHOSEN
         .get_or_init(|| {
-            let found = platform::cli_candidates("claude");
+            let found: Vec<PathBuf> = platform::cli_candidates("claude").into_iter().map(behind_shim).collect();
             let first = found.first().cloned();
             let able = found.into_iter().find(|path| help_of(path).contains(RULES_WITH_PATHS));
             match (able, first) {
@@ -115,6 +115,40 @@ pub fn exe() -> Option<PathBuf> {
 /// The flag whose presence marks a CLI new enough to take a permission rule
 /// with a path in it, which is the whole of the folder's confinement.
 const RULES_WITH_PATHS: &str = "--permission-prompt-tool";
+
+/// The program an npm `.cmd` shim calls, when it names one that is there.
+///
+/// A shim is a batch file, and Rust refuses to pass a batch file an argument
+/// holding a newline — "batch file arguments are invalid", which is every
+/// single turn, because `--system-prompt` is a paragraph. The shim is nine
+/// lines and the last one runs `"%dp0%\...\claude.exe" %*`, so the executable
+/// it points at is taken and run directly: no batch, no quoting, no Node.
+/// Anything unexpected leaves the path as it was.
+fn behind_shim(path: PathBuf) -> PathBuf {
+    let batch = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+    if !batch {
+        return path;
+    }
+    let (Ok(text), Some(dir)) = (std::fs::read_to_string(&path), path.parent()) else {
+        return path;
+    };
+    let here = dir.display().to_string();
+    for line in text.lines() {
+        for quoted in line.split('"').skip(1).step_by(2) {
+            if !quoted.to_ascii_lowercase().ends_with(".exe") {
+                continue;
+            }
+            let real = PathBuf::from(quoted.replace("%dp0%\\", &format!("{here}\\")).replace("%dp0%", &here));
+            if real.is_file() {
+                return real;
+            }
+        }
+    }
+    path
+}
 
 /// What one CLI's `--help` prints, or nothing if it cannot be asked.
 fn help_of(exe: &Path) -> String {
@@ -408,6 +442,28 @@ mod tests {
         // The sealed run's refusal would make the card pointless: there is
         // somebody to ask now.
         assert!(!a.contains(&"--permission-prompts".to_string()));
+    }
+
+    #[test]
+    fn an_npm_shim_hands_over_the_program_it_calls() {
+        // Rust will not pass a batch file an argument holding a newline, and
+        // `--system-prompt` is a paragraph: every turn died with "batch file
+        // arguments are invalid" the moment the npm install was chosen.
+        let dir = std::env::temp_dir().join(format!("hiwings-shim-{}", std::process::id()));
+        let real = dir.join("bin").join("claude.exe");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, b"not really a program").unwrap();
+        let shim = dir.join("claude.cmd");
+        std::fs::write(&shim, "@ECHO off\r\nSET dp0=%~dp0\r\n\"%dp0%\\bin\\claude.exe\"   %*\r\n").unwrap();
+        assert_eq!(behind_shim(shim.clone()), real);
+
+        // A shim naming something that is not there is left alone: a path
+        // that does not exist would fail later and say nothing useful.
+        std::fs::write(&shim, "@ECHO off\r\n\"%dp0%\\bin\\gone.exe\" %*\r\n").unwrap();
+        assert_eq!(behind_shim(shim.clone()), shim);
+        // And a real program is never second-guessed.
+        assert_eq!(behind_shim(real.clone()), real);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
