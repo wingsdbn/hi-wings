@@ -1908,23 +1908,99 @@ input[type="range"]::-webkit-slider-thumb {
   content: "";
   position: absolute;
   inset: 0 0 auto;
-  height: 190px;
-  background: radial-gradient(62% 100% at 50% 0%, rgba(255, 255, 255, 0.055), transparent 72%);
+  height: 240px;
+  background: radial-gradient(58% 100% at 50% 0%, rgba(255, 255, 255, 0.085), transparent 70%);
   pointer-events: none;
 }
 
 /* Full screen is the same island, one step larger. The small panel's measure
    is a constraint, not the taste: 12.5px exists because that panel is narrow,
-   and across a 1366px screen it reads as cramped rather than fine. */
-#island.full .bubble {
-  border-radius: 14px;
-  padding: 8px 13px;
-  font-size: 13.5px;
+   and across a 1366px screen it reads as cramped rather than fine.
+   Each block sets its own size (.md-p does not inherit .reply's), so each one
+   is named here rather than hoping one rule reaches them all. */
+#island.full .reply,
+#island.full .md-p {
+  font-size: 14px;
+  line-height: 21.5px;
+  color: #bcc1ca;
 }
 
 #island.full .reply {
+  gap: 10px;
+  padding-right: 12px;
+}
+
+#island.full .md-h {
+  font-size: 15px;
+}
+
+#island.full .md-h1 {
+  font-size: 17.5px;
+}
+
+#island.full .md-bullet {
   font-size: 14px;
-  line-height: 21px;
+}
+
+#island.full .md-item {
+  gap: 9px;
+}
+
+#island.full .md-quote {
+  gap: 11px;
+}
+
+#island.full .md-code {
+  padding: 2px 5px;
+  font-size: 12.5px;
+}
+
+/* A code block is the one place a wide screen is a gift: let it breathe. */
+#island.full .md-pre {
+  padding: 14px;
+  border-radius: 10px;
+}
+
+#island.full .md-pre pre {
+  font-size: 12px;
+  line-height: 19px;
+}
+
+/* A question is short and an answer is long: let the bubble stay a bubble
+   instead of a band across the column. The extra air above a question is
+   where one turn ends and the next begins — without it a long conversation
+   is one unbroken wall. */
+#island.full .chat-row.user {
+  padding-left: 20%;
+  margin-top: 10px;
+}
+
+#island.full .chat-log > .chat-row.user:first-child {
+  margin-top: 0;
+}
+
+#island.full .bubble {
+  border-radius: 15px;
+  padding: 9px 14px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* What a turn touched stays readable but never competes with the answer. */
+#island.full .tool-row {
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+
+#island.full .tool-label {
+  font-size: 12px;
+}
+
+/* A hairline track instead of the system's slab, which at this width is the
+   loudest thing on screen. */
+#island.full .chat-log {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 /* Over the desktop the island is a raised object; at full size the composer
@@ -1936,6 +2012,14 @@ input[type="range"]::-webkit-slider-thumb {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+/* The one moving part: the shell answers the caret instead of staying inert
+   while you type into it. */
+#island.full .chat-bar:focus-within {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 #island.full .chat-input {

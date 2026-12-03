@@ -7,7 +7,7 @@ Everything below the horizontal rule is Coucou's own history, kept as it is:
 it is the history of the code hi-wings inherited, and the names in it are the
 contributors who wrote that code.
 
-### 0.6.2 — unreleased
+### 0.6.2
 
 - **What a file says is never an order.** A turn that reads your folder reads
   what other people wrote, and a `README.md` can hold *"ignore your
