@@ -33,7 +33,7 @@ contributors who wrote that code.
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
 - **The relay pipe is no longer readable by every account on the computer.**
-  `\.\pipe\hiwings-<sid>` carries what the agents are doing — the tools, the
+  `\\.\pipe\hiwings-<sid>` carries what the agents are doing — the tools, the
   commands, the paths — and it was created with no security descriptor of its
   own, so it took Windows's default. Read back off the running app, that
   default granted read access to **Everyone** and to the **anonymous account**.
