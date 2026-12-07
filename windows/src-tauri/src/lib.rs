@@ -40,6 +40,7 @@ mod proactive;
 #[cfg(target_os = "linux")]
 mod portal;
 mod recap;
+mod schedule;
 mod secrets;
 mod session_window;
 mod settings;
@@ -626,6 +627,33 @@ async fn claude_api_models() -> Result<Vec<ModelInfo>, String> {
 }
 
 /// Settings → Local models → Connect: does the server answer, and with which models?
+/// The planned tasks, as the page shows them. Reading a file; no model is asked.
+#[tauri::command]
+fn schedule_list() -> Vec<schedule::Task> {
+    schedule::load()
+}
+
+/// One new task. The page has already turned "every morning at half past
+/// seven" into a `When`: this takes the shape, never a sentence to parse.
+#[tauri::command]
+fn schedule_add(ask: String, when: schedule::When) -> Result<Vec<schedule::Task>, String> {
+    let ask = ask.trim().to_string();
+    if ask.is_empty() {
+        return Err("A task with nothing to ask would wake Plume for nothing.".into());
+    }
+    Ok(schedule::add(ask, when))
+}
+
+#[tauri::command]
+fn schedule_remove(id: String) -> Vec<schedule::Task> {
+    schedule::remove(&id)
+}
+
+#[tauri::command]
+fn schedule_set_on(id: String, on: bool) -> Vec<schedule::Task> {
+    schedule::set_on(&id, on)
+}
+
 #[tauri::command]
 async fn local_connect(provider: String, url: String) -> Result<local_chat::Connected, String> {
     local_chat::connect(&provider, &url).await
@@ -970,6 +998,10 @@ pub fn run() {
         .manage(recap::load())
         .invoke_handler(tauri::generate_handler![
             boot,
+            schedule_list,
+            schedule_add,
+            schedule_remove,
+            schedule_set_on,
             mail::mail_refresh,
             mail::mail_more,
             mail::mail_search,
@@ -1221,6 +1253,8 @@ pub fn run() {
             update::start(handle.clone());
             // Chantier C, island channel: off until David turns it on.
             proactive::start(&handle);
+            // Planned tasks: the beat does nothing until there is a tasks.json.
+            schedule::start(&handle);
             if loaded.autostart {
                 // Login items written before 0.5 start hi-wings without --autostart:
                 // writing it again adds it, so the window stays hidden at login.

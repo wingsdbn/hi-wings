@@ -30,6 +30,34 @@ pub struct LocalTime {
     pub second: u32,
 }
 
+/// Days from 1970-01-01 to a civil date: Howard Hinnant's algorithm.
+///
+/// It was written out three times — the WhatsApp gateway, the proactive beat,
+/// and Études through the gateway, which is how the studies module came to
+/// import a date from WhatsApp. It belongs here, beside `local_time`, the only
+/// other thing in the app that knows what day it is.
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Now, counted in **local** minutes since 1970-01-01 — the unit Études and
+/// the scheduler both work in.
+///
+/// Local, not UTC, and on purpose: "every day at 07:30" means half past seven
+/// where the user is, and it stays half past seven when the clocks change. A
+/// scheduler holding instants would move its morning by an hour twice a year.
+pub fn local_minutes() -> i64 {
+    let t = local_time();
+    days_from_civil(t.year.into(), t.month.into(), t.day.into()) * 1440
+        + i64::from(t.hour) * 60
+        + i64::from(t.minute)
+}
+
 /// The user's home directory, where `.claude/settings.json` lives.
 pub fn home_dir() -> PathBuf {
     std::env::var_os(HOME_VAR)

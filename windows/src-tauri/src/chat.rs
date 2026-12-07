@@ -461,6 +461,47 @@ fn configured(settings: &Settings, id: &str) -> bool {
     }
 }
 
+/// One question, one answer, no conversation and no tools.
+///
+/// It walks the same chain the chat walks, so a task planned for seven in the
+/// morning is not lost because one provider is down — which is the whole point
+/// of a background turn: nobody is watching it to press send again.
+///
+/// Nothing is kept. A `Chat` is a conversation and this is not one, so there is
+/// no history to convert and no turn to commit.
+pub async fn complete(settings: &Settings, system: &str, question: &str) -> Result<String, String> {
+    let chosen = match settings.chat_provider.trim() {
+        "" => ANTHROPIC.to_string(),
+        named => named.to_string(),
+    };
+    let user = json!({ "role": "user", "content": question });
+    let mut first: Option<String> = None;
+    for who in chain(settings, &chosen) {
+        let Some(backend) = Backend::for_id(settings, &who) else { continue };
+        let model = model_for(settings, &who);
+        let said = match &backend {
+            // Claude has a one-shot of its own that skips the block shape.
+            Backend::Claude => claude::complete(&model, system, question, MAX_TOKENS, TURN_TIMEOUT).await,
+            _ => match backend.turn(&model, system, std::slice::from_ref(&user), &[], |_| {}).await {
+                Ok(answer) => {
+                    let blocks = answer["content"].as_array().cloned().unwrap_or_default();
+                    claude::response_text(&blocks)
+                        .ok_or_else(|| format!("{} answered nothing", backend.name()))
+                }
+                Err(why) => Err(why),
+            },
+        };
+        match said {
+            Ok(text) => return Ok(text),
+            Err(why) => {
+                crate::log::line(format!("complete: {who} gave no answer: {why}"));
+                first.get_or_insert(why);
+            }
+        }
+    }
+    Err(first.unwrap_or_default())
+}
+
 /// The model chosen for `provider`, or its default.
 pub fn model_for(settings: &Settings, provider: &str) -> String {
     if provider == ANTHROPIC {
@@ -797,6 +838,9 @@ fn offers_tools(round: usize) -> bool {
 /// question.
 fn tools_for_turn(backend: &Backend) -> Vec<Value> {
     let mut tools = crate::voice::brain::tools();
+    // Planning is always offered: "remind me tomorrow at two" is a chat turn
+    // like any other, and there is no settings screen that does it instead.
+    tools.extend(crate::schedule::tools());
     if crate::etudes::ETUDES_TURN.load(std::sync::atomic::Ordering::Relaxed) {
         tools.extend(crate::etudes::tools());
     }
@@ -862,6 +906,10 @@ pub(crate) fn tool_call(name: &str, input: &Value, output: &str, acted: bool, to
 async fn run_one(app: &AppHandle, name: &str, input: &Value) -> (String, bool) {
     if let Some(output) = crate::etudes::run_tool(name, input).await {
         return (output, false);
+    }
+    // Acted, not read: it changed tasks.json, so the row says so.
+    if let Some(output) = crate::schedule::run_tool(name, input) {
+        return (output, true);
     }
     let (app, name, input) = (app.clone(), name.to_string(), input.clone());
     tauri::async_runtime::spawn_blocking(move || crate::voice::run_tool(&app, &name, &input))

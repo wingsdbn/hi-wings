@@ -28,7 +28,7 @@ use tauri::{AppHandle, Manager};
 use crate::i18n::t;
 use crate::integrations::{self, IntegrationEvent, IntegrationUpdate};
 use crate::settings::EtudesReminders;
-use crate::whatsapp::gateway::days_from_civil;
+use crate::platform::days_from_civil;
 
 pub const ID: &str = "integration_etudes";
 
@@ -355,10 +355,7 @@ fn minutes_at(date: &str, time: &str) -> Option<i64> {
 }
 
 pub(crate) fn now_minutes() -> i64 {
-    let t = crate::platform::local_time();
-    days_from_civil(t.year.into(), t.month.into(), t.day.into()) * 1440
-        + i64::from(t.hour) * 60
-        + i64::from(t.minute)
+    crate::platform::local_minutes()
 }
 
 /// Local midnight of the day `at` falls on.

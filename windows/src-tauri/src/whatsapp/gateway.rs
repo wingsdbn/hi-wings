@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use crate::platform::days_from_civil;
 use super::model::{self, constant_time_eq, Media, Message};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -496,18 +497,6 @@ pub fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
-}
-
-/// Days from 1970-01-01 to a civil date (Howard Hinnant's algorithm).
-/// Also how Études turns a deadline into a number it can subtract from (etudes.rs).
-pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 /// "2023-10-15T10:30:00Z", "…T10:30:00.123+02:00" → milliseconds since 1970.

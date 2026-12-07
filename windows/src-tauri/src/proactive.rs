@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::platform::days_from_civil;
 use crate::settings::Proactive;
 
 /// The island window listens for this and shows the sentence as a note.
@@ -301,16 +302,6 @@ fn millis_of(iso: &str) -> Option<i64> {
     let (hh, mm): (i64, i64) = (clock.next()?.parse().ok()?, clock.next()?.parse().ok()?);
     let ss: i64 = clock.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     Some((days_from_civil(y, m, d) * 86_400 + hh * 3600 + mm * 60 + ss) * 1000)
-}
-
-/// Howard Hinnant's days-from-civil: the number of days from 1970-01-01.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
 }
 
 /// Today, local, as `YYYY-MM-DD`. The ceiling is a ceiling per calendar day

@@ -32,6 +32,34 @@ contributors who wrote that code.
   again once it changes — a booking two hours out comes back when it is ten
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
+- **A question that gets no answer is asked somewhere else.** The chat used to
+  have one provider and one chance: if it was down, out of quota or just slow,
+  the answer was an error message. It now walks a chain — the provider you
+  chose first, always, then OpenRouter, Groq, OpenAI, and a model server you run
+  yourself last of all. When somebody else answered, the answer says whose it
+  is, in one dim line under it.
+
+  A provider with no key is not in the chain: a fallback never reaches a service
+  you did not set up. And choosing a model server on this machine says *where*
+  your question may go, not only who answers it, so that chain has one link and
+  nothing leaves the computer. Escape still ends the turn: the next provider is
+  not asked a question you took back.
+
+- **Plume can plan something for later.** Ask him in the chat — "rappelle-moi
+  demain à 14h", "chaque matin à 7h30, fais-moi le bilan", "toutes les deux
+  heures" — and he keeps it. When the moment comes he says one sentence in the
+  island, and nothing else: a planned task reads and writes nothing, sends
+  nothing, buys nothing. Ask him what is planned, or to drop one, in the same
+  way.
+
+  Four shapes and no cron expression: once at a date and time, every so many
+  minutes, every day at an hour, or one weekday at an hour. The clock is your
+  own — half past seven stays half past seven when the clocks change. A task
+  the computer was off for runs late rather than being lost, and never twice
+  over; one that gets no answer waits for its next turn instead of retrying
+  every minute. The same check as the island channel applies: a sentence
+  carrying a path, a file or something shaped like a key is dropped.
+
 - **Plume has his place back in the full-screen chat.** The conversation is
   centred on a wide screen, but Plume was still standing where the small panel
   put him — alone in the screen's top-left corner. The centred column now keeps
