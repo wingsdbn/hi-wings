@@ -86,13 +86,49 @@ pub fn pipe_name() -> String {
     format!(r"\\.\pipe\hiwings-{key}")
 }
 
+/// Who may touch the relay: this user and SYSTEM, nobody else.
+///
+/// `P` protects the list from inherited entries; `GA` is full control. Without
+/// this the pipe takes Windows's default descriptor, which on this machine
+/// granted **read to Everyone and to the anonymous account** — and the relay
+/// carries the commands the agents run. `None` when the SID or the SDDL will
+/// not come, which `open` reports rather than hides.
+#[cfg(windows)]
+fn guard() -> Option<crate::platform::Descriptor> {
+    let sid = crate::platform::current_user_sid()?;
+    crate::platform::Descriptor::from_sddl(&format!("D:P(A;;GA;;;{sid})(A;;GA;;;SY)"))
+}
+
+/// One pipe instance, with that descriptor on it.
+///
+/// A descriptor that cannot be built does not take the relay down with it: the
+/// pipe opens with the default one, as it always did, and the log says the
+/// traffic is readable. A relay that refuses to start would leave Claude Code
+/// with no island at all, which is the worse failure of the two.
+#[cfg(windows)]
+fn open(name: &str, first: bool) -> std::io::Result<NamedPipeServer> {
+    let mut options = ServerOptions::new();
+    options.first_pipe_instance(first);
+    match guard() {
+        Some(held) => {
+            let mut attrs = held.attributes();
+            // Safety: `held` outlives the call, and `attrs` points into it.
+            unsafe { options.create_with_security_attributes_raw(name, (&raw mut attrs).cast()) }
+        }
+        None => {
+            log::line("relay pipe: no descriptor of our own, so its traffic is readable by any local account".to_string());
+            options.create(name)
+        }
+    }
+}
+
 #[cfg(windows)]
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let name = pipe_name();
         // first_pipe_instance also means we refuse to join a pipe somebody else
         // already owns under our name, rather than serving on top of it.
-        let mut server = match ServerOptions::new().first_pipe_instance(true).create(&name) {
+        let mut server = match open(&name, true) {
             Ok(s) => s,
             Err(err) => {
                 log::line(format!("cannot open the relay pipe: {err}"));
@@ -102,14 +138,14 @@ pub fn start(app: AppHandle) {
         loop {
             if server.connect().await.is_err() {
                 // A failed instance never connects again (#853): listen on a fresh one.
-                if let Ok(fresh) = ServerOptions::new().create(&name) {
+                if let Ok(fresh) = open(&name, false) {
                     server = fresh;
                 }
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
             // Hand the connected instance to a task and listen on a fresh one.
-            let next = match ServerOptions::new().create(&name) {
+            let next = match open(&name, false) {
                 Ok(s) => s,
                 Err(err) => {
                     log::line(format!("cannot reopen the relay pipe: {err}"));
@@ -515,6 +551,85 @@ mod tests {
 
     fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
+    }
+
+    /// The descriptor is not only built, it is **on the pipe**: the test opens
+    /// one and reads its list back out of Windows.
+    ///
+    /// Before this, a pipe created with no descriptor took the default one,
+    /// which on this machine read
+    /// `(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BA)(A;;FR;;;WD)(A;;FR;;;AN)` —
+    /// Everyone and the anonymous account could read the relay, and the relay
+    /// carries the commands the agents run.
+    #[cfg(windows)]
+    #[test]
+    fn the_relay_pipe_is_readable_by_this_user_and_nobody_else() {
+        use std::os::windows::io::AsRawHandle;
+
+        use ::windows::core::PWSTR;
+        use ::windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
+        use ::windows::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SE_KERNEL_OBJECT,
+            SDDL_REVISION_1,
+        };
+        use ::windows::Win32::Security::{
+            DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+        };
+
+        let Some(mine) = crate::platform::current_user_sid() else {
+            return; // No SID, no descriptor: `open` says so in the log and goes on.
+        };
+        // What we asked for names this account. What Windows then stores is
+        // canonicalised — `GA` becomes `FA` on a pipe, and a SID that has a
+        // well-known alias comes back as the alias (`LA` for the built-in
+        // administrator) — so the two are checked apart: the request by its
+        // SID, the stored list by the rights it grants.
+        assert!(guard().is_some(), "no descriptor could be built for {mine}");
+        let name = format!(r"\\.\pipe\hiwings-test-{}", std::process::id());
+        let sddl = block_on(async {
+            let server = open(&name, true).expect("the test pipe opens");
+            let mut raw = PSECURITY_DESCRIPTOR::default();
+            unsafe {
+                let rc = GetSecurityInfo(
+                    HANDLE(server.as_raw_handle()),
+                    SE_KERNEL_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    None,
+                    None,
+                    None,
+                    None,
+                    Some(&mut raw),
+                );
+                assert_eq!(rc.0, 0, "the pipe has no descriptor to read");
+                let mut text = PWSTR::null();
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    raw,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    None,
+                )
+                .expect("the descriptor reads back as SDDL");
+                let out = text.to_string().unwrap_or_default();
+                let _ = LocalFree(Some(HLOCAL(text.as_ptr().cast())));
+                let _ = LocalFree(Some(HLOCAL(raw.0)));
+                out
+            }
+        });
+        assert!(sddl.starts_with("D:P"), "the list is not protected from inherited entries: {sddl}");
+        // The two the default descriptor let in, and the whole point of this.
+        assert!(!sddl.contains(";WD)"), "Everyone can still read the relay: {sddl}");
+        assert!(!sddl.contains(";AN)"), "the anonymous account can still read the relay: {sddl}");
+        // Two entries and no more: this account and SYSTEM. A third would be
+        // somebody nobody put there on purpose.
+        let allowed: Vec<&str> = sddl.match_indices("(A;;").map(|(at, _)| &sddl[at..]).collect();
+        assert_eq!(allowed.len(), 2, "the list is not the two entries it should be: {sddl}");
+        assert!(sddl.contains(";SY)"), "SYSTEM is not on the list: {sddl}");
+        // Full control, whichever spelling Windows kept.
+        assert!(
+            sddl.matches("(A;;FA;;;").count() + sddl.matches("(A;;GA;;;").count() == 2,
+            "an entry grants something other than full control: {sddl}"
+        );
     }
 
     /// The card's fast exit: the relay hanging up (Claude Code ended it because

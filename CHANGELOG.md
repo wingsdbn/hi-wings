@@ -32,6 +32,16 @@ contributors who wrote that code.
   again once it changes — a booking two hours out comes back when it is ten
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
+- **The relay pipe is no longer readable by every account on the computer.**
+  `\.\pipe\hiwings-<sid>` carries what the agents are doing — the tools, the
+  commands, the paths — and it was created with no security descriptor of its
+  own, so it took Windows's default. Read back off the running app, that
+  default granted read access to **Everyone** and to the **anonymous account**.
+  The pipe now carries a list of its own: full control to the account hi-wings
+  runs as and to SYSTEM, protected from inherited entries, and nothing for
+  anyone else. A test opens a pipe and reads the list back out of Windows, so
+  this cannot quietly come undone.
+
 - **A question that gets no answer is asked somewhere else.** The chat used to
   have one provider and one chance: if it was down, out of quota or just slow,
   the answer was an error message. It now walks a chain — the provider you

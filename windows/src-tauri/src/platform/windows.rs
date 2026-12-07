@@ -12,8 +12,13 @@ use ::windows::core::{w, BOOL, HSTRING, PCWSTR, PWSTR};
 use ::windows::Win32::Foundation::{
     CloseHandle, HANDLE, HLOCAL, HWND, LPARAM, LocalFree, POINT, RPC_E_CHANGED_MODE,
 };
-use ::windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use ::windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+use ::windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use ::windows::Win32::Security::{
+    GetTokenInformation, TokenUser, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY,
+    TOKEN_USER,
+};
 use ::windows::Win32::System::Com::{
     CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
 };
@@ -433,6 +438,56 @@ pub fn pipe_client_pid(handle: RawHandle) -> Option<u32> {
     let mut pid = 0u32;
     unsafe { GetNamedPipeClientProcessId(HANDLE(handle), &mut pid).ok()? };
     (pid != 0).then_some(pid)
+}
+
+/// A security descriptor built from SDDL, freed when it goes out of scope.
+///
+/// It exists because a named pipe created with no descriptor of its own gets
+/// Windows's default, and that default is not what this app wants: on this
+/// machine it read
+/// `D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BA)(A;;FR;;;WD)(A;;FR;;;AN)` —
+/// **read access for Everyone and for the anonymous account**. The relay
+/// carries what the agents are doing: the tools, the commands, the paths. None
+/// of that is another account's business.
+///
+/// The caller holds it across the create call and drops it after: the pointer
+/// is borrowed by `CreateNamedPipe`, not kept by it.
+pub struct Descriptor(PSECURITY_DESCRIPTOR);
+
+impl Descriptor {
+    /// `None` when the text is not valid SDDL — the caller then has to decide
+    /// whether to go on without one, and say so.
+    pub fn from_sddl(sddl: &str) -> Option<Self> {
+        let mut raw = PSECURITY_DESCRIPTOR::default();
+        let text = HSTRING::from(sddl);
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                PCWSTR(text.as_ptr()),
+                SDDL_REVISION_1,
+                &mut raw,
+                None,
+            )
+            .ok()?;
+        }
+        (!raw.is_invalid()).then_some(Self(raw))
+    }
+
+    /// What `CreateNamedPipe` takes. Valid only while `self` is alive.
+    pub fn attributes(&self) -> SECURITY_ATTRIBUTES {
+        SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: self.0.0,
+            bInheritHandle: false.into(),
+        }
+    }
+}
+
+impl Drop for Descriptor {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
+        }
+    }
 }
 
 /// Whether a program runs (by its executable's name, any case): the Mail pill asks for
