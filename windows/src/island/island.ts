@@ -9,6 +9,7 @@ import {
 import {
   EXPANDED_CORNER, EXPANDED_W, NOTCH_W, PANEL_H, PANEL_W,
   ROUNDED_CORNER, VIEW_LAYOUTS, botGlowColor, botGlowOpacity, botPosition, chatPromptHeight,
+  fullScreenBot,
   islandSize,
   QUESTION_PICKER_H,
   type BotEmoteName, type IslandMode, type IslandViewName,
@@ -26,6 +27,7 @@ import { dominantPct, planColor } from "../core/plan";
 import { language, t, tl } from "../i18n/i18n";
 import { claudeCompactPillVisible, closePlanCard, openPlanColor, planCardOpen } from "../views/usage";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
+import { chatPanelWidth } from "../views/chat";
 import { h } from "../views/dom";
 import { buildSessionDropList, type SessionDropList } from "../views/session-drop";
 import { DROP_TEXT_RIGHT_WITH_LIST, dropTargetAt, dropTargets } from "../core/launch";
@@ -1362,6 +1364,11 @@ export class Island {
     // The closed island with Plume in it, as on a Mac without a notch.
     if (State.mode === "hidden" && closedIsland(State.settings.closedIsland) === "plume") {
       p = { cx: this.width.value / 2, cy: this.height.value / 2, diameter: CLOSED_BOT_D, opacity: 1 };
+    }
+    // Full screen is the same chat one step larger, so Plume keeps his place
+    // beside the column instead of being left behind in the corner.
+    if (State.chatFull) {
+      p = fullScreenBot(window.innerWidth || PANEL_W, window.innerHeight || PANEL_H, chatPanelWidth());
     }
     this.botCx.target = p.cx;
     this.botCy.target = p.cy;

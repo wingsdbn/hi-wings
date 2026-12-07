@@ -1886,11 +1886,15 @@ input[type="range"]::-webkit-slider-thumb {
   background: transparent;
 }
 
-/* A line of text across 1366px is unreadable: ~760px of it, centred. */
+/* A line of text across 1366px is unreadable: ~744px of it, centred — and the
+   small panel's 84px left gutter comes with it, because that gutter is where
+   Plume stands. Without it he has nowhere to be and ends up alone in the
+   screen's corner while the conversation sits in the middle. 852 = 84 + 744
+   + 24, so the measure is the one the panel already had. */
 #island.full .chat-body {
-  max-width: 792px;
+  max-width: 852px;
   margin: 0 auto;
-  padding: 18px 24px 14px;
+  padding: 18px 24px 14px 84px;
 }
 
 #island.full .chat-log {

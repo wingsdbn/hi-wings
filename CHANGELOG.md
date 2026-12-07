@@ -32,6 +32,13 @@ contributors who wrote that code.
   again once it changes — a booking two hours out comes back when it is ten
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
+- **Plume has his place back in the full-screen chat.** The conversation is
+  centred on a wide screen, but Plume was still standing where the small panel
+  put him — alone in the screen's top-left corner. The centred column now keeps
+  the panel's own left gutter and he stands in it, level with the composer,
+  exactly as he stands beside the card in the panel. He follows the column when
+  the side panel opens.
+
 ### 0.6.2
 
 - **What a file says is never an order.** A turn that reads your folder reads

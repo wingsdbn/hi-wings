@@ -177,6 +177,29 @@ export function botPosition(
   }
 }
 
+/** The centred column in the full-screen chat, gutter included: must match
+    `#island.full .chat-body`'s max-width in style.css. */
+export const FULL_COLUMN = 852;
+
+/**
+ * Plume's place in the full-screen chat. `botPosition` reads the island's
+ * springs, which in full screen still hold the small panel's size, so it puts
+ * him where the panel put him — the screen's top-left corner, with the
+ * conversation centred far away. Here he stands in the column's own gutter,
+ * level with the composer, exactly as he stands beside the card in the panel.
+ * `panelW` is what the side panel takes off the right, so the column and Plume
+ * move together when it opens.
+ */
+export function fullScreenBot(winW: number, winH: number, panelW: number): BotPlacement {
+  const bodyW = winW - panelW;
+  return {
+    cx: Math.max(0, (bodyW - FULL_COLUMN) / 2) + 52,
+    cy: winH - 70,
+    diameter: 60,
+    opacity: 1,
+  };
+}
+
 export function botGlowColor(s: BotStateName): string {
   switch (s) {
     case "working":

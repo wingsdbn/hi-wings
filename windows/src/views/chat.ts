@@ -60,6 +60,13 @@ type PanelTab = "calendar" | "etudes";
 // open the chat. Three values are the whole memory — nothing is stored on disk.
 let panelOpen = false;
 let panelTab: PanelTab = "calendar";
+
+/** How much of the full screen the side panel takes, so the island can keep
+    Plume beside the centred column instead of letting it drift under the text.
+    Matches `#island.full .chat-panel.on`'s flex basis in style.css. */
+export function chatPanelWidth(): number {
+  return panelOpen && State.chatFull ? 278 : 0;
+}
 /** The Études switch, the way `MailChat.on` carries the Mail one. */
 let etudesOn = false;
 
@@ -392,6 +399,9 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     panelOpen = !panelOpen;
     Sound.play("pop");
     drawPanel();
+    // The column shifts by the panel's width, and Plume stands in its gutter:
+    // wake the island so he moves with it instead of staying over the text.
+    State.notify();
   });
   const modelRow = h("div", { class: "model-row" }, modelBtn);
   modelRow.prepend(etudesBtn);
