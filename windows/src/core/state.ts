@@ -72,6 +72,12 @@ export interface ChatMessage {
    */
   tools?: ToolCall[];
   /**
+   * The provider that answered, when it is not the one chosen: the chosen one
+   * gave no answer and the chain went on (src-tauri/src/chat.rs, `chain`).
+   * Absent on an ordinary answer, where the chip already says who answered.
+   */
+  via?: string;
+  /**
    * Escape stopped this answer part-way. What had arrived is kept — it is
    * still an answer — and the view says it was cut short.
    */

@@ -38,12 +38,18 @@ pub struct ChatReply {
     /// What the answer did on the way, in order, one row each in the
     /// transcript. Empty whenever the turn was prose only.
     pub tools: Vec<ToolCall>,
+    /// The provider that actually answered, when it is not the one the user
+    /// chose: the chosen one gave no answer and the chain went on rather than
+    /// stopping to ask. None on an ordinary turn, where the chip over the
+    /// transcript already says who answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 impl ChatReply {
     /// A plain answer, the way every provider's own `send` returns one.
     pub fn text(text: String) -> Self {
-        Self { text, tools: Vec::new() }
+        Self { text, tools: Vec::new(), via: None }
     }
 }
 
@@ -304,7 +310,12 @@ impl Backend {
     /// None for an id nobody knows: it must not quietly become a cloud
     /// provider, and Claude is the one backend whose failure says so plainly.
     pub fn of(settings: &Settings) -> Option<Self> {
-        let id = settings.chat_provider.as_str();
+        Self::for_id(settings, settings.chat_provider.as_str())
+    }
+
+    /// The same for one named provider rather than the chosen one: what the
+    /// fallback chain walks down.
+    pub fn for_id(settings: &Settings, id: &str) -> Option<Self> {
         if id.is_empty() || id == ANTHROPIC {
             return Some(Self::Claude);
         }
@@ -395,6 +406,58 @@ impl Backend {
             Self::Cloud(p) => openai_compat::tool_turn(p, model, system, messages, tools, SPOKEN, WAIT).await,
             Self::Local(s) => local_chat::tool_turn(s, model, system, messages, tools, SPOKEN, |_| {}).await,
         }
+    }
+}
+
+/// Who answers when the chosen provider does not, in the order David asked
+/// for: OpenRouter first, Groq next, OpenAI as the reserve, and a model server
+/// he runs himself last of all. Ollama is free, but it is this machine's 8 GB
+/// and no GPU: it answers when nothing else will, not before.
+const FALLBACK: &[&str] = &["openrouter", "groq", "openai", "ollama"];
+
+/// The chain one question walks down. Its first link is always the provider the
+/// user chose — choosing it is the setting up, and its own error is the one
+/// worth reading when nothing answers at all.
+///
+/// A provider with no key is left out. "Network calls only to services the user
+/// configured" (CLAUDE.md) holds for a fallback exactly as it holds for a
+/// choice: a question is never sent somewhere the user never set up.
+pub fn chain(settings: &Settings, chosen: &str) -> Vec<String> {
+    let on_this_machine = matches!(Backend::for_id(settings, chosen), Some(Backend::Local(_)));
+    links(chosen, on_this_machine, |id| configured(settings, id))
+}
+
+/// The ordering on its own, so it can be read and tested without a credential
+/// store: `configured` is the only thing that needs one.
+fn links(chosen: &str, on_this_machine: bool, configured: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut chain = vec![chosen.to_string()];
+    // A model server the user runs themselves is a choice about where the
+    // question goes, not just about who answers it. Falling back from Ollama to
+    // a cloud provider would hand a company the very question that was
+    // deliberately kept on this machine, so that chain has one link.
+    if on_this_machine {
+        return chain;
+    }
+    for id in FALLBACK {
+        if *id != chosen && configured(id) {
+            chain.push((*id).to_string());
+        }
+    }
+    chain
+}
+
+/// Whether a question may go to `id` without asking first: a key in the
+/// credential store, a subscription CLI that answers for it, or — for a server
+/// on this machine — an address the user has already connected.
+fn configured(settings: &Settings, id: &str) -> bool {
+    if cli_relay::uses_subscription(settings, id) {
+        return true;
+    }
+    match Backend::for_id(settings, id) {
+        Some(Backend::Claude) => secrets::present(claude::KEY),
+        Some(Backend::Cloud(p)) => secrets::present(p.key),
+        Some(Backend::Local(s)) => !s.url.trim().is_empty(),
+        None => false,
     }
 }
 
@@ -616,7 +679,7 @@ pub async fn send(
     // one that skips the marker.
     let settings = settings.clone();
     tauri::async_runtime::spawn(async move { memory::glean(&settings, &asked).await });
-    Ok(ChatReply { text, tools: reply.tools })
+    Ok(ChatReply { text, tools: reply.tools, via: reply.via })
 }
 
 /// Every chat turn, so a failure leaves a trace. Until 3 December a turn that
@@ -632,22 +695,45 @@ async fn dispatch(
     context: Option<ChatContext>,
     acts: bool,
 ) -> Result<ChatReply, String> {
-    let who = match settings.chat_provider.trim() {
+    let chosen = match settings.chat_provider.trim() {
         "" => ANTHROPIC.to_string(),
         named => named.to_string(),
     };
-    let route = if cli_relay::uses_subscription(settings, &who) { "subscription" } else { "key" };
-    let out = dispatched(app, chat, settings, query, context, acts).await;
-    if let Err(why) = &out {
-        crate::log::line(format!("chat: {who} ({route}) gave no answer: {why}"));
+    // The first error is the one returned when the whole chain fails: it is the
+    // chosen provider's own, and that is what the user needs to read.
+    let mut first: Option<String> = None;
+    for (rank, who) in chain(settings, &chosen).into_iter().enumerate() {
+        let route = if cli_relay::uses_subscription(settings, &who) { "subscription" } else { "key" };
+        match dispatched(app, chat, settings, &who, query.clone(), context.clone(), acts).await {
+            Ok(mut reply) => {
+                if rank > 0 {
+                    crate::log::line(format!("chat: {chosen} gave no answer; {who} did"));
+                    reply.via =
+                        Some(Backend::for_id(settings, &who).map_or(who, |b| b.name().to_string()));
+                }
+                return Ok(reply);
+            }
+            Err(why) => {
+                crate::log::line(format!("chat: {who} ({route}) gave no answer: {why}"));
+                // Escape landed on the turn in flight. The next provider's
+                // `begin` would clear the stop and answer a question the user
+                // has already taken back, so the chain ends here.
+                if chat.is_stopped() {
+                    return Err(why);
+                }
+                first.get_or_insert(why);
+            }
+        }
     }
-    out
+    // Unreachable: the chain always holds the chosen provider.
+    Err(first.unwrap_or_default())
 }
 
 async fn dispatched(
     app: &AppHandle,
     chat: &Chat,
     settings: &Settings,
+    provider: &str,
     query: String,
     context: Option<ChatContext>,
     acts: bool,
@@ -658,7 +744,6 @@ async fn dispatched(
     if context.is_some() {
         chat.carry_context();
     }
-    let provider = settings.chat_provider.as_str();
     let model = model_for(settings, provider);
     // A CLI plan answers through the user's own Claude Code or Codex, which
     // runs its own tools under its own permissions: hi-wings does not hand it
@@ -666,7 +751,7 @@ async fn dispatched(
     if cli_relay::uses_subscription(settings, provider) {
         return cli_relay::send(chat, provider, &model, query, context).await;
     }
-    let backend = match Backend::of(settings) {
+    let backend = match Backend::for_id(settings, provider) {
         Some(backend) => backend,
         None => return Err(format!("Unknown chat provider: {provider}")),
     };
@@ -906,7 +991,7 @@ async fn with_tools(
     }
     let plain = plain_question(turn.first, context, query);
     chat.commit(&turn, user, answered, &plain, &text);
-    Ok(Some(ChatReply { text, tools: calls }))
+    Ok(Some(ChatReply { text, tools: calls, via: None }))
 }
 
 /// One turn of the phone's conversation (phone_link/chat_backend.rs): the same providers as
@@ -1074,6 +1159,30 @@ mod tests {
         let seen = serde_json::to_string(&next.history).unwrap();
         assert!(seen.contains("a1"));
         assert!(!seen.contains("a2"), "the model was told what the user stopped: {seen}");
+    }
+
+    #[test]
+    fn the_chain_starts_with_the_chosen_provider_and_keeps_david_s_order() {
+        let all = |_: &str| true;
+        assert_eq!(links("anthropic", false, all), ["anthropic", "openrouter", "groq", "openai", "ollama"]);
+        // The chosen one is never asked twice, and it keeps its place at the head.
+        assert_eq!(links("groq", false, all), ["groq", "openrouter", "openai", "ollama"]);
+    }
+
+    #[test]
+    fn an_unconfigured_provider_is_never_in_the_chain() {
+        // No key, no question: a fallback does not reach a service the user
+        // never set up (CLAUDE.md, "only to services the user configured").
+        let only_groq = |id: &str| id == "groq";
+        assert_eq!(links("anthropic", false, only_groq), ["anthropic", "groq"]);
+        assert_eq!(links("anthropic", false, |_: &str| false), ["anthropic"]);
+    }
+
+    #[test]
+    fn a_question_kept_on_this_machine_never_falls_back_to_the_cloud() {
+        // Choosing Ollama says where the question may go, not only who answers
+        // it. Every cloud provider is configured here and the chain still ends.
+        assert_eq!(links("ollama", true, |_: &str| true), ["ollama"]);
     }
 
     #[test]

@@ -421,7 +421,7 @@ export const Bridge = {
    * happens; these are the same calls, kept with the message.
    */
   chatSend: (query: string, context: ChatContext | null, mail = false, etudes = false) =>
-    callOrThrow<{ text: string; tools?: ToolCall[] }>("chat_send", { query, context, mail, etudes }),
+    callOrThrow<{ text: string; tools?: ToolCall[]; via?: string }>("chat_send", { query, context, mail, etudes }),
   chatReset: () => call<void>("chat_reset"),
   /**
    * Escape while an answer is coming. The page keeps what arrived; this tells

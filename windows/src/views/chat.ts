@@ -122,6 +122,11 @@ function bubble(message: ChatMessage): HTMLElement {
   if (plan) reply.append(mailPlanCard(`chat-${message.id}-${message.content.length}`, "", message.content));
   // Stopped by Escape: say so, under whatever had arrived.
   if (message.stopped) reply.append(h("div", { class: "reply-stopped", text: t("Cancelled") }));
+  // Somebody else answered: the chosen provider gave nothing and the chain went
+  // on. The name alone, under the answer — the chip above says what was chosen,
+  // so the arrow reads as "and this is who answered" in any language, which is
+  // also why it needs no string of its own.
+  if (message.via) reply.append(h("div", { class: "reply-via", text: `↳ ${message.via}` }));
   if (!message.tools?.length) return h("div", { class: "chat-row" }, reply);
   // What the answer did, above what it says.
   return h("div", { class: "chat-row" }, h("div", { class: "reply-stack" }, ...message.tools.map(toolRow), reply));
@@ -630,7 +635,13 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
       if (stopped === id) return id; // Escape got here first: the answer is dropped
       // The rows shown live are replaced by the ones kept with the message, so
       // they survive every later redraw of the transcript.
-      State.chatHistory.push({ id: nextId++, role: "assistant", content: reply.text, tools: reply.tools });
+      State.chatHistory.push({
+        id: nextId++,
+        role: "assistant",
+        content: reply.text,
+        tools: reply.tools,
+        via: reply.via,
+      });
       State.stateOverride = null;
       Sound.play("finish");
     } catch (err) {

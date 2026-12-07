@@ -692,6 +692,50 @@ mod tests {
         provider(id).unwrap()
     }
 
+    /// The end-to-end check, one request per provider, against the real API.
+    ///
+    /// Ignored: it costs a turn on David's own accounts and it needs the
+    /// network, so `npm test` never runs it. Run it by hand after touching the
+    /// table or the fallback chain (chat.rs, `chain`), which is the only way to
+    /// learn that a provider's key has expired or its free quota is spent:
+    ///
+    ///     cargo test --lib every_configured_provider_answers -- --ignored --nocapture
+    ///
+    /// A provider with no key is skipped, not failed — the chain skips it too.
+    /// No key is ever printed: only the provider's name and what it said.
+    #[test]
+    #[ignore = "real network calls on the user's own accounts"]
+    fn every_configured_provider_answers() {
+        let ask = json!({ "role": "user", "content": "Reply with the single word OK." });
+        let mut failed: Vec<String> = Vec::new();
+        let mut asked = 0;
+        for prov in PROVIDERS {
+            if !crate::secrets::present(prov.key) {
+                println!("{:<18} no key, skipped", prov.name);
+                continue;
+            }
+            asked += 1;
+            let out = tauri::async_runtime::block_on(tool_turn(
+                prov,
+                prov.default_model,
+                "You are a test.",
+                std::slice::from_ref(&ask),
+                &[],
+                32,
+                Duration::from_secs(60),
+            ));
+            match out {
+                Ok(v) => println!("{:<18} {} -> {}", prov.name, prov.default_model, block_text(v["content"].as_array().unwrap_or(&vec![])).trim()),
+                Err(why) => {
+                    println!("{:<18} {} -> FAILED: {why}", prov.name, prov.default_model);
+                    failed.push(format!("{} ({why})", prov.name));
+                }
+            }
+        }
+        assert!(asked > 0, "no provider has a key: nothing was checked end to end");
+        assert!(failed.is_empty(), "providers that did not answer: {}", failed.join("; "));
+    }
+
     #[test]
     fn the_table_points_at_each_providers_own_api_and_key() {
         assert_eq!(url(p("openai"), "chat/completions").unwrap().as_str(), "https://api.openai.com/v1/chat/completions");
