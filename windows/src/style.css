@@ -2007,6 +2007,21 @@ input[type="range"]::-webkit-slider-thumb {
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
+/* In the panel the chips sit an arm's length from Plume's gutter; at this
+   width flex-end leaves them 700px away from him, on the far side of an empty
+   row. They keep their place beside him and the chat's own controls — expand,
+   side panel, copy — take the far side, where a control is looked for rather
+   than read. */
+#island.full .model-row {
+  justify-content: flex-start;
+}
+
+#island.full .chat-chrome {
+  order: 1;
+  margin-right: 0;
+  margin-left: auto;
+}
+
 /* Over the desktop the island is a raised object; at full size the composer
    is the only thing that should still look lifted, so it keeps the edge and
    the shadow while the rest of the screen stays calm. */

@@ -37,7 +37,10 @@ contributors who wrote that code.
   put him — alone in the screen's top-left corner. The centred column now keeps
   the panel's own left gutter and he stands in it, level with the composer,
   exactly as he stands beside the card in the panel. He follows the column when
-  the side panel opens.
+  the side panel opens. Mail, Études and the model keep their place beside him
+  instead of sitting 700px away at the far end of an empty row; the chat's own
+  controls — expand, side panel, copy — take that far side, where a control is
+  looked for rather than read.
 
 ### 0.6.2
 
