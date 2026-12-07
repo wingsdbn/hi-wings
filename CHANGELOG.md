@@ -32,6 +32,22 @@ contributors who wrote that code.
   again once it changes — a booking two hours out comes back when it is ten
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
+- **Plume can use the connectors other people have written: MCP.** Put the
+  servers you want in `%LOCALAPPDATA%\hi-wings\mcp.json`, in the same format
+  Claude Code and Claude Desktop use — a config you already have pastes in as
+  it is — and their tools join the chat's own. Each call draws its row in the
+  conversation like any other, so what goes into the model's context is in
+  plain sight while it happens.
+
+  hi-wings was already an MCP *server*: `hiwings-hook mcp` is the permission
+  server Claude Code asks. This is the other side, which did not exist.
+
+  Nothing runs until you write that file yourself: a server is an ordinary
+  program with your rights, so there is no automatic install, no registry and
+  no discovery on the network. No console window ever opens, stdio only, and
+  every request has a deadline — a server that goes quiet costs you an error
+  the model can read, not your answer.
+
 - **The relay pipe is no longer readable by every account on the computer.**
   `\\.\pipe\hiwings-<sid>` carries what the agents are doing — the tools, the
   commands, the paths — and it was created with no security descriptor of its

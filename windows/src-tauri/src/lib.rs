@@ -29,6 +29,7 @@ mod launch;
 mod local_chat;
 mod log;
 mod mail;
+mod mcp;
 mod memory;
 mod net;
 mod notes;
@@ -1255,6 +1256,9 @@ pub fn run() {
             proactive::start(&handle);
             // Planned tasks: the beat does nothing until there is a tasks.json.
             schedule::start(&handle);
+            // MCP servers: nothing is started until there is an mcp.json the
+            // user wrote themselves.
+            mcp::start();
             if loaded.autostart {
                 // Login items written before 0.5 start hi-wings without --autostart:
                 // writing it again adds it, so the window stays hidden at login.

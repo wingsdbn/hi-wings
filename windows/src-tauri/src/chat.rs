@@ -841,6 +841,9 @@ fn tools_for_turn(backend: &Backend) -> Vec<Value> {
     // Planning is always offered: "remind me tomorrow at two" is a chat turn
     // like any other, and there is no settings screen that does it instead.
     tools.extend(crate::schedule::tools());
+    // Whatever the user plugged in themselves. Empty with no mcp.json, which
+    // is the ordinary case.
+    tools.extend(crate::mcp::tools());
     if crate::etudes::ETUDES_TURN.load(std::sync::atomic::Ordering::Relaxed) {
         tools.extend(crate::etudes::tools());
     }
@@ -909,6 +912,12 @@ async fn run_one(app: &AppHandle, name: &str, input: &Value) -> (String, bool) {
     }
     // Acted, not read: it changed tasks.json, so the row says so.
     if let Some(output) = crate::schedule::run_tool(name, input) {
+        return (output, true);
+    }
+    // Somebody else's tool, in somebody else's program: hi-wings cannot tell
+    // whether it read or acted, and the row says acted rather than claim it was
+    // harmless.
+    if let Some(output) = crate::mcp::run_tool(name, input).await {
         return (output, true);
     }
     let (app, name, input) = (app.clone(), name.to_string(), input.clone());
