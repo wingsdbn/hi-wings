@@ -1895,6 +1895,19 @@ input[type="range"]::-webkit-slider-thumb {
   width: min(100% - 28px, 1130px);
 }
 
+/* The same light, not the same circle. 280px on the panel's 620×188 card is
+   45% of its width and 149% of its height — an indigo that rises through most
+   of it. Six times taller, those 280px catch the bottom sliver and nothing
+   else. Written as the fractions they already were, the wash is the panel's
+   own again, and stays it whatever size the card takes. */
+#island.full .chat-card::after {
+  background: radial-gradient(
+    45% 149% at 50% 130%,
+    var(--wash) 0%,
+    rgba(0, 0, 0, 0) 70%
+  );
+}
+
 /* A line of text across 1366px is unreadable: ~744px of it, centred — and the
    small panel's 84px left gutter comes with it, because that gutter is where
    Plume stands. Without it he has nowhere to be and ends up alone in the

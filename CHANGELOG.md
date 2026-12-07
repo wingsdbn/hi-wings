@@ -43,7 +43,10 @@ contributors who wrote that code.
 - **The full-screen chat is a dialog box again.** Its card had its grey, its
   hairline, its corners and the wash rising from its bottom edge all erased at
   full size, which left a flat black field with a column floating in it. The
-  card keeps them and narrows to the column it holds.
+  card keeps them and narrows to the column it holds. The wash is written as
+  the fractions of the card it always was — 45% of its width, 149% of its
+  height — instead of the 280px that only ever suited the panel, so the indigo
+  rises through the card at any size.
 
 ### 0.6.2
 
