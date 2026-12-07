@@ -48,6 +48,12 @@ contributors who wrote that code.
   every request has a deadline — a server that goes quiet costs you an error
   the model can read, not your answer.
 
+  They also share a ceiling: a Windows job object caps the memory of every MCP
+  server and everything they start, at a gigabyte between them, and the kernel
+  takes the whole tree down when hi-wings goes — **crash included**, which is
+  exactly when nothing else would, and when an `npx` server would otherwise sit
+  there holding its memory for the rest of the session.
+
 - **The relay pipe is no longer readable by every account on the computer.**
   `\\.\pipe\hiwings-<sid>` carries what the agents are doing — the tools, the
   commands, the paths — and it was created with no security descriptor of its

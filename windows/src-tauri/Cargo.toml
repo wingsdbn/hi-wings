@@ -81,6 +81,9 @@ windows = { version = "0.61", features = [
   "Win32_System_Com",
   # "Open terminal": the relay's process tree leads to the session's window.
   "Win32_System_Diagnostics_ToolHelp",
+  # The MCP servers' ceiling: a job object caps their memory and kills the whole
+  # tree when hi-wings goes, crash included (mcp.rs, platform::Jail).
+  "Win32_System_JobObjects",
   "Win32_System_Ole",
   "Win32_System_Pipes",
   "Win32_System_Registry",

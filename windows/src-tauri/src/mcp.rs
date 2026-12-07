@@ -65,6 +65,28 @@ const CALL: Duration = Duration::from_secs(60);
 /// serveur qui déraille — et la mémoire de cette machine est de 8 Go.
 const MAX_LINE: u64 = 4 << 20;
 
+/// Le plafond de mémoire que **tous** les serveurs MCP se partagent. Un Go sur
+/// les huit de cette machine : large pour des serveurs qui parlent JSON-RPC, et
+/// un vrai plafond quand l'un d'eux s'emballe.
+#[cfg(windows)]
+const CEILING: usize = 1 << 30;
+
+/// Le plafond, créé une fois. `None` quand Windows n'en donne pas : les
+/// serveurs tournent alors sans, et le journal le dit — mieux vaut un
+/// connecteur sans plafond que pas de connecteur.
+#[cfg(windows)]
+fn jail() -> Option<&'static crate::platform::Jail> {
+    static JAIL: OnceLock<Option<crate::platform::Jail>> = OnceLock::new();
+    JAIL.get_or_init(|| {
+        let made = crate::platform::Jail::new(CEILING);
+        if made.is_none() {
+            crate::log::line("mcp: no job object, so its servers run with no ceiling".to_string());
+        }
+        made
+    })
+    .as_ref()
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct Config {
     #[serde(default, rename = "mcpServers")]
@@ -141,6 +163,16 @@ impl Link {
                 return None;
             }
         };
+        // Sous le plafond avant d'échanger un mot : la mémoire du processus et
+        // de tout ce qu'il lancera est bornée, et le noyau tue l'arbre quand
+        // hi-wings s'en va — y compris quand il plante, qui est précisément le
+        // moment où `Drop` ne passe pas et où un `npx` resterait orphelin.
+        #[cfg(windows)]
+        if let (Some(jail), Some(pid)) = (jail(), child.id()) {
+            if !jail.hold(pid) {
+                crate::log::line(format!("mcp: {name} could not be put under the ceiling"));
+            }
+        }
         let stdin = child.stdin.take()?;
         let stdout = BufReader::new(child.stdout.take()?);
         let mut link = Link { name: name.to_string(), child, stdin, stdout, next_id: 1 };

@@ -25,12 +25,22 @@ use ::windows::Win32::System::Com::{
 use ::windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
+use ::windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicUIRestrictions,
+    JobObjectExtendedLimitInformation, SetInformationJobObject,
+    JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION,
+    JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOB_OBJECT_UILIMIT_GLOBALATOMS, JOB_OBJECT_UILIMIT_HANDLES,
+    JOB_OBJECT_UILIMIT_READCLIPBOARD, JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
+};
 use ::windows::Win32::System::Ole::RevokeDragDrop;
 use ::windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
 use ::windows::Win32::System::Registry::{RegGetValueW, HKEY_CLASSES_ROOT, RRF_RT_REG_SZ};
 use ::windows::Win32::System::SystemInformation::GetLocalTime;
 use ::windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentProcess, GetCurrentThreadId, OpenProcessToken,
+    AttachThreadInput, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken,
+    PROCESS_SET_QUOTA, PROCESS_TERMINATE,
 };
 use ::windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx, HKL, MAPVK_VK_TO_VSC,
@@ -490,6 +500,98 @@ impl Drop for Descriptor {
     }
 }
 
+/// A ceiling for helper programs hi-wings starts: a Windows **job object**.
+///
+/// This is not OpenJarvis's sandbox. Its sandbox is a container, so Docker — on
+/// a 2017 machine with 8 GB and no GPU that is the heaviest thing in the whole
+/// plan, and it fights the one constraint that actually binds here. A job object
+/// is the native primitive, costs nothing, and closes the two holes that are
+/// real on this machine:
+///
+/// - **memory.** A runaway helper cannot take the 8 GB: the whole tree shares
+///   one ceiling, and Windows refuses the allocation past it.
+/// - **orphans.** `KILL_ON_JOB_CLOSE` is enforced by the kernel, so the tree
+///   dies with hi-wings *including when hi-wings crashes* — which is exactly
+///   when a `Drop` does not run and an `npx` server would be left behind.
+///
+/// It is not a confinement: a program in a job keeps the user's own rights to
+/// the file system and the network. What stops it reading the disk is that the
+/// user chose it, which is the same thing that stops any program they install.
+pub struct Jail(HANDLE);
+
+// The handle is only ever closed, and `AssignProcessToJobObject` takes it by
+// value: moving it between threads is as safe as the handle itself.
+unsafe impl Send for Jail {}
+unsafe impl Sync for Jail {}
+
+impl Jail {
+    /// A job whose tree may commit at most `bytes` in all. `None` when Windows
+    /// will not give one — the caller then runs the helper with no ceiling and
+    /// says so, rather than not running it at all.
+    pub fn new(bytes: usize) -> Option<Self> {
+        unsafe {
+            let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.JobMemoryLimit = bytes;
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_JOB_MEMORY
+                | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
+            let set = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if set.is_err() {
+                let _ = CloseHandle(job);
+                return None;
+            }
+            // A helper that speaks on its own standard input has no business
+            // with the user's clipboard, their window handles or the global atom
+            // table. These cost nothing and are refused in the kernel.
+            let mut ui = JOBOBJECT_BASIC_UI_RESTRICTIONS {
+                UIRestrictionsClass: JOB_OBJECT_UILIMIT_READCLIPBOARD
+                    | JOB_OBJECT_UILIMIT_WRITECLIPBOARD
+                    | JOB_OBJECT_UILIMIT_GLOBALATOMS
+                    | JOB_OBJECT_UILIMIT_HANDLES,
+            };
+            // Not fatal: an older Windows that refuses this still gives the
+            // memory ceiling and the kill, which are what matter.
+            let _ = SetInformationJobObject(
+                job,
+                JobObjectBasicUIRestrictions,
+                (&raw mut ui).cast(),
+                std::mem::size_of::<JOBOBJECT_BASIC_UI_RESTRICTIONS>() as u32,
+            );
+            Some(Self(job))
+        }
+    }
+
+    /// Puts a process, and from then on everything it starts, under the
+    /// ceiling. False when Windows refused — the process is left running, and
+    /// the caller decides what that is worth.
+    pub fn hold(&self, pid: u32) -> bool {
+        unsafe {
+            let Ok(process) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) else {
+                return false;
+            };
+            let out = AssignProcessToJobObject(self.0, process).is_ok();
+            let _ = CloseHandle(process);
+            out
+        }
+    }
+}
+
+impl Drop for Jail {
+    fn drop(&mut self) {
+        // The last handle closing is what kills the tree, so this is the whole
+        // point of holding one.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
 /// Whether a program runs (by its executable's name, any case): the Mail pill asks for
 /// OUTLOOK.EXE before it starts PowerShell, so a closed Outlook costs nothing.
 pub fn process_running(exe: &str) -> bool {
@@ -879,6 +981,43 @@ pub fn set_pill_input(_win: &WebviewWindow, _rects: Vec<(f64, f64, f64, f64)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The whole reason the job object exists: the tree dies with the handle.
+    ///
+    /// `Drop` on an MCP link already asks the child to stop, but a `Drop` does
+    /// not run when the app crashes — and that is exactly when an `npx` server
+    /// would be left behind, holding its memory, for the rest of the session.
+    /// `KILL_ON_JOB_CLOSE` is enforced by the kernel instead, so this test
+    /// closes the handle and watches the process go.
+    #[test]
+    fn closing_the_job_takes_the_whole_tree_with_it() {
+        let Some(jail) = Jail::new(256 << 20) else {
+            return; // No job object here: `mcp.rs` logs it and runs without one.
+        };
+        // Something that would sit there for a minute if nobody stopped it.
+        let mut cmd = Command::new("cmd.exe");
+        cmd.args(["/c", "ping", "-n", "60", "127.0.0.1"]);
+        no_console(&mut cmd);
+        let Ok(mut child) = cmd.spawn() else { return };
+        assert!(jail.hold(child.id()), "the process was not put under the ceiling");
+        assert!(matches!(child.try_wait(), Ok(None)), "it died before the job closed");
+
+        drop(jail);
+        // The kill is not instant; a tenth of a second is plenty and the test
+        // does not sit here for a minute if it fails.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let gone = loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break true,
+                _ if std::time::Instant::now() >= deadline => break false,
+                _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        };
+        if !gone {
+            let _ = child.kill(); // never leave one behind, test or not
+        }
+        assert!(gone, "the process outlived the job that held it");
+    }
 
     /// Rust will not pass an argument holding a newline or a quote to a batch
     /// file, and hi-wings's system prompt holds both. npm puts `claude.cmd`
