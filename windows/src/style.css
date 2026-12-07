@@ -1895,14 +1895,15 @@ input[type="range"]::-webkit-slider-thumb {
   width: min(100% - 28px, 1130px);
 }
 
-/* The same light, not the same circle. 280px on the panel's 620×188 card is
-   45% of its width and 149% of its height — an indigo that rises through most
-   of it. Six times taller, those 280px catch the bottom sliver and nothing
-   else. Written as the fractions they already were, the wash is the panel's
-   own again, and stays it whatever size the card takes. */
+/* A circle, centred on the card's bottom edge, so what shows inside the card
+   is exactly its upper half. The panel's own 280px catch nothing but the
+   bottom sliver of a card six times taller; scaling them by the card instead
+   gives an ellipse half again as tall as it is wide, which rises like a flame
+   rather than sitting there. Equal radii are the half circle; 420 puts its
+   top at a little under half the card's height. */
 #island.full .chat-card::after {
   background: radial-gradient(
-    45% 149% at 50% 130%,
+    420px 420px at 50% 100%,
     var(--wash) 0%,
     rgba(0, 0, 0, 0) 70%
   );
