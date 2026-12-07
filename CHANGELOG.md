@@ -36,11 +36,14 @@ contributors who wrote that code.
   centred on a wide screen, but Plume was still standing where the small panel
   put him — alone in the screen's top-left corner. The centred column now keeps
   the panel's own left gutter and he stands in it, level with the composer,
-  exactly as he stands beside the card in the panel. He follows the column when
-  the side panel opens. Mail, Études and the model keep their place beside him
-  instead of sitting 700px away at the far end of an empty row; the chat's own
-  controls — expand, side panel, copy — take that far side, where a control is
-  looked for rather than read.
+  exactly as he stands beside the card in the panel. His place is measured from
+  the column rather than from the window, so the side panel, a narrower screen
+  and a composer grown to several lines all move him with them.
+
+- **The full-screen chat is a dialog box again.** Its card had its grey, its
+  hairline, its corners and the wash rising from its bottom edge all erased at
+  full size, which left a flat black field with a column floating in it. The
+  card keeps them and narrows to the column it holds.
 
 ### 0.6.2
 

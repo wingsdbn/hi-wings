@@ -27,7 +27,6 @@ import { dominantPct, planColor } from "../core/plan";
 import { language, t, tl } from "../i18n/i18n";
 import { claudeCompactPillVisible, closePlanCard, openPlanColor, planCardOpen } from "../views/usage";
 import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
-import { chatPanelWidth } from "../views/chat";
 import { h } from "../views/dom";
 import { buildSessionDropList, type SessionDropList } from "../views/session-drop";
 import { DROP_TEXT_RIGHT_WITH_LIST, dropTargetAt, dropTargets } from "../core/launch";
@@ -1366,9 +1365,18 @@ export class Island {
       p = { cx: this.width.value / 2, cy: this.height.value / 2, diameter: CLOSED_BOT_D, opacity: 1 };
     }
     // Full screen is the same chat one step larger, so Plume keeps his place
-    // beside the column instead of being left behind in the corner.
+    // beside the column instead of being left behind in the corner. The column
+    // is measured, not computed: the side panel moves it, the card's own width
+    // caps it, and the composer grows as you type. In full screen the island
+    // fills the window, so these window coordinates are already its own.
     if (State.chatFull) {
-      p = fullScreenBot(window.innerWidth || PANEL_W, window.innerHeight || PANEL_H, chatPanelWidth());
+      const body = this.islandEl.querySelector(".chat-body");
+      const row = this.islandEl.querySelector(".model-row");
+      if (body && row) {
+        const b = body.getBoundingClientRect();
+        const r = row.getBoundingClientRect();
+        if (b.width > 0 && r.height > 0) p = fullScreenBot(b.left, r.top, r.bottom);
+      }
     }
     this.botCx.target = p.cx;
     this.botCy.target = p.cy;

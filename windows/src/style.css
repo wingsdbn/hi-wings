@@ -1880,10 +1880,19 @@ input[type="range"]::-webkit-slider-thumb {
   transform: none;
 }
 
+/* The small panel's card, one step larger: the same grey, the same hairline,
+   the same 20px corners and the same wash rising from its bottom edge. Erased
+   at full size it left a flat black field with a column floating in it; kept,
+   and narrowed to the column it holds, it is a dialog box on a black desktop.
+   The side panel lives inside the frame, so the card widens to take it. */
 #island.full .chat-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  width: min(100% - 28px, 852px);
+  height: calc(100% - 14px);
+  margin: 0 auto;
+}
+
+#island.full .chat-card:has(.chat-panel.on) {
+  width: min(100% - 28px, 1130px);
 }
 
 /* A line of text across 1366px is unreadable: ~744px of it, centred — and the
@@ -1892,8 +1901,6 @@ input[type="range"]::-webkit-slider-thumb {
    screen's corner while the conversation sits in the middle. 852 = 84 + 744
    + 24, so the measure is the one the panel already had. */
 #island.full .chat-body {
-  max-width: 852px;
-  margin: 0 auto;
   padding: 18px 24px 14px 84px;
 }
 
@@ -2005,21 +2012,6 @@ input[type="range"]::-webkit-slider-thumb {
 #island.full .chat-log {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-}
-
-/* In the panel the chips sit an arm's length from Plume's gutter; at this
-   width flex-end leaves them 700px away from him, on the far side of an empty
-   row. They keep their place beside him and the chat's own controls — expand,
-   side panel, copy — take the far side, where a control is looked for rather
-   than read. */
-#island.full .model-row {
-  justify-content: flex-start;
-}
-
-#island.full .chat-chrome {
-  order: 1;
-  margin-right: 0;
-  margin-left: auto;
 }
 
 /* Over the desktop the island is a raised object; at full size the composer

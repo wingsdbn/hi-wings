@@ -60,13 +60,6 @@ type PanelTab = "calendar" | "etudes";
 // open the chat. Three values are the whole memory — nothing is stored on disk.
 let panelOpen = false;
 let panelTab: PanelTab = "calendar";
-
-/** How much of the full screen the side panel takes, so the island can keep
-    Plume beside the centred column instead of letting it drift under the text.
-    Matches `#island.full .chat-panel.on`'s flex basis in style.css. */
-export function chatPanelWidth(): number {
-  return panelOpen && State.chatFull ? 278 : 0;
-}
 /** The Études switch, the way `MailChat.on` carries the Mail one. */
 let etudesOn = false;
 

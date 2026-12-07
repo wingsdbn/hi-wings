@@ -177,27 +177,23 @@ export function botPosition(
   }
 }
 
-/** The centred column in the full-screen chat, gutter included: must match
-    `#island.full .chat-body`'s max-width in style.css. */
-export const FULL_COLUMN = 852;
-
 /**
- * Plume's place in the full-screen chat. `botPosition` reads the island's
- * springs, which in full screen still hold the small panel's size, so it puts
- * him where the panel put him — the screen's top-left corner, with the
- * conversation centred far away. Here he stands in the column's own gutter,
- * level with the composer, exactly as he stands beside the card in the panel.
- * `panelW` is what the side panel takes off the right, so the column and Plume
- * move together when it opens.
+ * Plume's place in the full-screen chat, taken from what the column actually
+ * measures rather than from the window's size. `botPosition` reads the
+ * island's springs, which in full screen still hold the small panel's size, so
+ * it leaves him where the panel put him: the screen's top-left corner, far
+ * from the centred column.
+ *
+ * `bodyLeft` is the column's left edge, whose first 84px are the gutter he
+ * stands in (`#island.full .chat-body`). `rowTop`/`rowBottom` bracket the row
+ * the chips and the chat's controls sit on, and he is level with it, the way
+ * he is level with the card in the panel. A fixed distance from the window's
+ * bottom was the earlier try and it was wrong twice over: it sank him into the
+ * composer on a shorter screen, and the composer itself grows to eight lines
+ * as you type.
  */
-export function fullScreenBot(winW: number, winH: number, panelW: number): BotPlacement {
-  const bodyW = winW - panelW;
-  return {
-    cx: Math.max(0, (bodyW - FULL_COLUMN) / 2) + 52,
-    cy: winH - 70,
-    diameter: 60,
-    opacity: 1,
-  };
+export function fullScreenBot(bodyLeft: number, rowTop: number, rowBottom: number): BotPlacement {
+  return { cx: bodyLeft + 52, cy: (rowTop + rowBottom) / 2, diameter: 60, opacity: 1 };
 }
 
 export function botGlowColor(s: BotStateName): string {
