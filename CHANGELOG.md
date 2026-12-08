@@ -32,6 +32,23 @@ contributors who wrote that code.
   again once it changes — a booking two hours out comes back when it is ten
   minutes out. Quiet hours too, 22:00 to 08:00 by default.
 
+- **Plume reads the procedures you write.** Put a `SKILL.md` in
+  `%LOCALAPPDATA%\hi-wings\skills\<name>\` — the format Anthropic published
+  and Claude Code already reads, a `name` and a `description` at the top, then
+  the steps in your own words — and Plume opens it when it covers what you
+  asked. One folder, one skill; a plain `<name>.md` works too, and a file with
+  no header is still usable: its folder names it and its first line describes it.
+
+  Only the name and the description are ever in the model's context. The text
+  itself is read **when it serves**, through one tool, so twenty procedures cost
+  twenty lines and not twenty documents. The names come as a closed list, so a
+  name nobody installed opens nothing — a path least of all.
+
+  What a procedure says is to be followed, but it decides nothing about what
+  hi-wings allows itself: a mail still needs your click, an approval still needs
+  your click. Claude Code's own skills are deliberately left alone — they are
+  written for an agent that writes code, and there are dozens of them.
+
 - **Plume can use the connectors other people have written: MCP.** Put the
   servers you want in `%LOCALAPPDATA%\hi-wings\mcp.json`, in the same format
   Claude Code and Claude Desktop use — a config you already have pastes in as

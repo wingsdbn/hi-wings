@@ -45,6 +45,7 @@ mod schedule;
 mod secrets;
 mod session_window;
 mod settings;
+mod skills;
 mod shortcuts;
 mod sounds;
 mod speech;
