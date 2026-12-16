@@ -99,3 +99,12 @@ test("the defaults fit together on the narrowest screen that keeps them", () => 
     "the panel alone does not fit at its own fold threshold",
   );
 });
+
+test("a width stored on a wide screen comes back inside the room a narrow one has", () => {
+  // 420 was saved on a big monitor; the work area here leaves the card 872.
+  const narrow = clampAgainstCentre(420, PANEL.min, PANEL.max, 872, 0);
+  assert.equal(narrow, 340);
+  assert.ok(872 - narrow - GRIPS >= CENTRE_MIN, "the conversation keeps its measure");
+  // Back on the wide screen the same stored width is handed back untouched.
+  assert.equal(clampAgainstCentre(420, PANEL.min, PANEL.max, 1338, 0), 420);
+});

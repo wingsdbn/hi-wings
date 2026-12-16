@@ -459,8 +459,17 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   // the card's own width and the panel's `flex-basis` read: one write per move,
   // and the browser does the laying out.
   let panelW = storedPanelWidth();
+  /** The panel's last drawn state, so the width is re-checked only when it opens. */
+  let panelWasOpen = false;
 
   function applyPanelWidth(save: boolean) {
+    // The width was stored on whatever screen the user last sized it on. The
+    // window cannot be resized, but the work area can be a different one, so
+    // the stored width is checked against the room there is before it is used:
+    // the conversation keeps its measure even on a smaller screen. A card that
+    // is not laid out yet measures zero, and zero is not room to share.
+    const total = room();
+    if (total > 0) panelW = clampAgainstCentre(panelW, PANEL.min, PANEL.max, total, 0);
     card.style.setProperty("--panel-w", `${panelW}px`);
     grip.setAttribute("aria-valuenow", String(panelW));
     if (save) window.localStorage?.setItem?.(PANEL_W_KEY, String(panelW));
@@ -983,6 +992,11 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     panelBtn.classList.toggle("on", panelOpen && State.chatFull);
     const open = panelOpen && State.chatFull;
     panel.classList.toggle("on", open);
+    // The grip exists only while the panel is open, and the card's own width
+    // only changes with the full screen — so this is the one moment the stored
+    // width has to be measured against the room again.
+    if (open && !panelWasOpen) applyPanelWidth(false);
+    panelWasOpen = open;
     if (!open) {
       if (panelDrawn !== "") {
         clear(panel);

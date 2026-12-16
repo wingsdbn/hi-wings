@@ -27,6 +27,11 @@ contributors who wrote that code.
   the Cal.com cards were drawn for. Six pixels of line, fourteen of target,
   because a six-pixel target is one you miss.
 
+  A width you set on a big screen is measured against the room again when the
+  panel opens somewhere smaller, so it can never squeeze the conversation below
+  its measure — and your width is kept, not overwritten, for when you are back
+  on the big screen.
+
   The conversation keeps 520 pixels whatever happens — 84 of gutter for Plume,
   412 of text — so the grip stops rather than squeeze the thing you are reading.
   The width is remembered, and nothing is written to disk while it moves.
