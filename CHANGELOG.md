@@ -19,6 +19,16 @@ contributors who wrote that code.
   prompt. `chat::send` now takes what the user typed alongside what is sent, and
   the memory reads the first.
 
+- **A write that failed looked like a write that worked.** Three modules had
+  written the same careful dance out by hand — whole file to a temporary
+  sibling, then rename over the old one — and two of them ended on
+  `let _ = rename(..)`. So a full disk, or a file another program held open,
+  left the interface showing a planned task, or a note, that had never reached
+  the disk: silent, intermittent, and found the day the task was needed. There
+  is now one `platform::write_json_atomic`, it returns its error, and every
+  caller writes a line in the log when it fails. The memory file that cannot be
+  read says so there too, instead of starting empty with no explanation.
+
 - **Escape, then a new question, and the abandoned answer came back.** The turn
   in flight is dropped by a check in `commit`: same conversation, same provider,
   not stopped. The next question clears `stopped` — so an answer that landed

@@ -58,6 +58,26 @@ pub fn local_minutes() -> i64 {
         + i64::from(t.minute)
 }
 
+/// Whole file to a temporary sibling, then renamed over the old one: a reader
+/// sees the previous version or the new one, never a half-written JSON, and a
+/// crash mid-write costs nothing.
+///
+/// It returns the error rather than swallowing it. Three modules had written
+/// this out themselves and two ended on `let _ = rename(..)`, so a disk that
+/// was full or a file another program held open left the interface showing a
+/// task, or a note, that had never reached the disk — silent, intermittent,
+/// and found the day the task was needed.
+pub fn write_json_atomic<T: serde::Serialize>(path: &std::path::Path, value: &T) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        ensure_private_dir(dir)?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(std::io::Error::other)?;
+    // The pid keeps two processes from writing the same temporary file.
+    let tmp = path.with_extension(format!("hiwings-{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
 /// The user's home directory, where `.claude/settings.json` lives.
 pub fn home_dir() -> PathBuf {
     std::env::var_os(HOME_VAR)

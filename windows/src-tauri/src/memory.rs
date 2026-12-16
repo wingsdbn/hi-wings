@@ -88,7 +88,15 @@ fn read_facts(path: &Path) -> Vec<Fact> {
         // Keep what could not be read, never write over it unseen.
         None => {
             let aside = path.with_extension(format!("json.unusable-{}", now()));
-            let _ = std::fs::rename(path, aside);
+            // The memory is empty from here on, which the user will notice
+            // without being told why unless this line exists.
+            match std::fs::rename(path, &aside) {
+                Ok(()) => crate::log::line(format!(
+                    "memory: unreadable, kept as {}; starting empty",
+                    aside.display()
+                )),
+                Err(err) => crate::log::line(format!("memory: unreadable and not set aside: {err}")),
+            }
             Vec::new()
         }
     }

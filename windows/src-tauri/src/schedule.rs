@@ -139,15 +139,8 @@ pub fn load() -> Vec<Task> {
 /// Écrit par un fichier temporaire puis renommé : une coupure au mauvais moment
 /// laisse l'ancienne liste, jamais un JSON à moitié écrit.
 fn save(tasks: &[Task]) {
-    let path = file();
-    let Some(folder) = path.parent() else { return };
-    if crate::platform::ensure_private_dir(folder).is_err() {
-        return;
-    }
-    let Ok(text) = serde_json::to_string_pretty(tasks) else { return };
-    let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, text).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
+    if let Err(err) = crate::platform::write_json_atomic(&file(), &tasks) {
+        crate::log::line(format!("schedule: tasks.json was not written: {err}"));
     }
 }
 

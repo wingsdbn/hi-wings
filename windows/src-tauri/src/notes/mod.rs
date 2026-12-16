@@ -167,15 +167,9 @@ fn person_name(n: usize) -> String {
 
 impl NoteTaker {
     fn save(&self, note: &Note) {
-        let dir = note_dir(&note.id);
-        if crate::platform::ensure_private_dir(&dir).is_err() {
-            return;
-        }
-        if let Ok(text) = serde_json::to_string_pretty(note) {
-            let tmp = dir.join("note.json.tmp");
-            if std::fs::write(&tmp, text).is_ok() {
-                let _ = std::fs::rename(tmp, dir.join("note.json"));
-            }
+        let path = note_dir(&note.id).join("note.json");
+        if let Err(err) = crate::platform::write_json_atomic(&path, note) {
+            crate::log::line(format!("notes: {} was not written: {err}", note.id));
         }
     }
 
