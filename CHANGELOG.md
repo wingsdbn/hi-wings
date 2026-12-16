@@ -19,6 +19,19 @@ contributors who wrote that code.
   prompt. `chat::send` now takes what the user typed alongside what is sent, and
   the memory reads the first.
 
+- **A planned task now leaves a trace of how it went.** A task carried the
+  minute it last ran and nothing about the outcome, so "did this morning's
+  summary work?" had no answer anywhere — and a recap cannot tell you what
+  nobody wrote down. Every run now appends one line to `runs.jsonl`: when, which
+  task, what was asked, and whether it ended `ok`, was `dropped` because the
+  sentence carried a path, a file or something shaped like a key, or got
+  `no answer` from the provider. Appended, never rewritten, so a bad moment
+  costs the last line and not the file; past a quarter of a megabyte it becomes
+  `runs.jsonl.1` and a new one starts.
+
+  **What Plume said is not in it.** That sentence came out of a model, and this
+  file is meant to be readable over your shoulder.
+
 - **Typing `@` no longer freezes the window.** The `@` menu lists hi-wings's own
   copies of what was dropped on the island and then what is in the folder Plume
   was pointed at — a directory read per folder and a metadata per file, up to

@@ -105,12 +105,21 @@ pub struct Task {
     pub next: Option<i64>,
     pub last: Option<i64>,
     pub on: bool,
+    /// Comment la dernière exécution s'est terminée : `ok`, `dropped` ou
+    /// `no answer`. `#[serde(default)]` pour qu'un `tasks.json` écrit avant ce
+    /// champ se relise sans rien perdre.
+    ///
+    /// Avant ça, une tâche ne portait que `next` et `last` : on savait quand
+    /// elle était partie, jamais si elle avait abouti. Un récapitulatif ne peut
+    /// pas raconter ce que personne n'a noté.
+    #[serde(default)]
+    pub last_status: Option<String>,
 }
 
 impl Task {
     /// Une tâche neuve, dont la prochaine échéance est déjà calculée.
     pub fn new(id: String, ask: String, when: When, now: i64) -> Self {
-        Task { id, ask, when, next: when.next_after(now, None), last: None, on: true }
+        Task { id, ask, when, next: when.next_after(now, None), last: None, on: true, last_status: None }
     }
 }
 
@@ -141,6 +150,46 @@ pub fn load() -> Vec<Task> {
 fn save(tasks: &[Task]) {
     if let Err(err) = crate::platform::write_json_atomic(&file(), &tasks) {
         crate::log::line(format!("schedule: tasks.json was not written: {err}"));
+    }
+}
+
+fn runs_file() -> PathBuf {
+    crate::platform::local_dir().join("runs.jsonl")
+}
+
+/// Une ligne par exécution, ajoutée à la fin.
+///
+/// Pas une base de données et pas un JSON d'un seul tenant : en ajout pur, une
+/// coupure au mauvais moment coûte la dernière ligne et rien d'autre, et une
+/// ligne illisible ne coûte qu'elle-même. C'est ce qui manquait pour répondre à
+/// « qu'est-ce qui a tourné hier, et est-ce que ça a marché ».
+fn record(id: &str, ask: &str, status: &str, detail: &str) {
+    use std::io::Write;
+    let path = runs_file();
+    let Some(dir) = path.parent() else { return };
+    if crate::platform::ensure_private_dir(dir).is_err() {
+        return;
+    }
+    // Une génération, comme le journal : au-delà d'un quart de méga le fichier
+    // devient `.1` et un neuf commence.
+    if std::fs::metadata(&path).map(|m| m.len() > 256_000).unwrap_or(false) {
+        let _ = std::fs::rename(&path, path.with_extension("jsonl.1"));
+    }
+    let t = crate::platform::local_time();
+    let line = serde_json::json!({
+        "at": format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute),
+        "id": id,
+        "ask": ask,
+        "status": status,
+        "detail": detail,
+    });
+    let written = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut f| writeln!(f, "{line}"));
+    if let Err(err) = written {
+        crate::log::line(format!("schedule: runs.jsonl was not written: {err}"));
     }
 }
 
@@ -227,7 +276,7 @@ async fn beat(app: &AppHandle) {
         // boucle d'une minute contre un fournisseur en panne, c'est une facture.
         tasks[at].last = Some(now);
         tasks[at].next = tasks[at].when.next_after(now, Some(now));
-        match said {
+        let (status, detail) = match said {
             Ok(text) => {
                 let text = text.trim().to_string();
                 if crate::proactive::safe(&text) {
@@ -237,15 +286,25 @@ async fn beat(app: &AppHandle) {
                         crate::proactive::EVENT,
                         crate::proactive::Said { text },
                     );
+                    // La phrase elle-même ne va pas dans le journal : elle est
+                    // passée par le modèle, et `runs.jsonl` doit rester lisible
+                    // par-dessus l'épaule sans montrer ce que Plume a dit.
+                    ("ok", String::new())
                 } else {
                     crate::log::line(format!(
                         "schedule: {} answered with a path, a file or a key, so it was dropped",
                         tasks[at].id
                     ));
+                    ("dropped", "a path, a file or something shaped like a key".to_string())
                 }
             }
-            Err(why) => crate::log::line(format!("schedule: {} got no answer: {why}", tasks[at].id)),
-        }
+            Err(why) => {
+                crate::log::line(format!("schedule: {} got no answer: {why}", tasks[at].id));
+                ("no answer", why)
+            }
+        };
+        tasks[at].last_status = Some(status.to_string());
+        record(&tasks[at].id, &tasks[at].ask, status, &detail);
     }
     save(&tasks);
 }
@@ -464,6 +523,7 @@ mod tests {
             next,
             last: None,
             on,
+            last_status: None,
         };
         let tasks = vec![
             task("overdue", Some(now - 1), true),
@@ -578,5 +638,17 @@ mod tests {
         assert!(text.contains(r#""kind":"daily","at":450"#), "{text}");
         assert!(text.contains(r#""kind":"weekly","weekday":0"#), "{text}");
         assert_eq!(serde_json::from_str::<Vec<Task>>(&text).unwrap(), tasks);
+    }
+
+    #[test]
+    fn a_tasks_file_written_before_the_outcome_was_recorded_still_reads() {
+        // Exactement ce qu'une version précédente écrivait : pas de
+        // `lastStatus`. Il ne doit pas coûter à l'utilisateur ses tâches.
+        let old = r#"[{"id":"t1","ask":"bilan","when":{"kind":"daily","at":450},
+                       "next":6210,"last":null,"on":true}]"#;
+        let tasks: Vec<Task> = serde_json::from_str(old).expect("un tasks.json d'hier doit se relire");
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].last_status, None, "le défaut n'est pas None");
+        assert_eq!(tasks[0].ask, "bilan");
     }
 }
