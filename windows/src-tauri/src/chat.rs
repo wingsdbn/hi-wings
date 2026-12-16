@@ -102,6 +102,12 @@ pub struct Chat {
 struct Conversation {
     /// Bumped by every reset, so an answer that lands after "New chat" is dropped.
     epoch: u64,
+    /// Bumped by every `begin`. `epoch` and `owner` do not tell two turns of
+    /// the same provider apart, and `stopped` is cleared by the next `begin` —
+    /// so Escape followed by a new question left the abandoned call's `commit`
+    /// with every guard satisfied, and it appended the answer the user had
+    /// just rejected. Rust then held a turn the page had dropped.
+    serial: u64,
     /// The provider `native` belongs to.
     owner: Option<String>,
     native: Vec<Value>,
@@ -122,6 +128,8 @@ struct Conversation {
 /// What a provider needs to build one turn.
 pub struct Turn {
     epoch: u64,
+    /// This turn's number, against `Conversation::serial`.
+    serial: u64,
     provider: String,
     /// The file or window context rides along with this turn: it opens the
     /// conversation, or the user attached the context to this question.
@@ -153,9 +161,19 @@ impl Chat {
     }
 
     /// True once Escape has landed on the turn in flight: the loop stops
-    /// asking for more and, above all, stops running tools.
+    /// asking for more and, above all, stops running tools. Used where no
+    /// turn exists yet — the fallback chain, between two providers.
     pub fn is_stopped(&self) -> bool {
         self.inner.lock().unwrap().stopped
+    }
+
+    /// True when `turn` should stop: Escape landed on it, or a newer question
+    /// took its place. Checking `stopped` alone was not enough — the next
+    /// `begin` clears it, so a superseded turn read `false` and went on
+    /// running tools for a question the user had already moved past.
+    pub fn is_stale(&self, turn: &Turn) -> bool {
+        let c = self.inner.lock().unwrap();
+        c.stopped || c.serial != turn.serial
     }
 
     /// The next turn carries whatever context comes with it, wherever it sits
@@ -173,10 +191,13 @@ impl Chat {
             c.owner = Some(provider.to_string());
         }
         let carry = std::mem::take(&mut c.carry_context);
-        // A new question is not stopped: whatever Escape ended is over.
+        // A new question is not stopped: whatever Escape ended is over. The
+        // turn in flight, if there is one, is now stale by its number.
         c.stopped = false;
+        c.serial += 1;
         Turn {
             epoch: c.epoch,
+            serial: c.serial,
             provider: provider.to_string(),
             first: carry || c.plain.is_empty(),
             history: c.native.clone(),
@@ -188,7 +209,11 @@ impl Chat {
     /// recorded, so the history always matches what the model saw.
     pub fn commit(&self, turn: &Turn, user: Value, assistant: Value, user_text: &str, answer: &str) {
         let mut c = self.inner.lock().unwrap();
-        if c.epoch != turn.epoch || c.owner.as_deref() != Some(turn.provider.as_str()) || c.stopped {
+        if c.serial != turn.serial
+            || c.epoch != turn.epoch
+            || c.owner.as_deref() != Some(turn.provider.as_str())
+            || c.stopped
+        {
             return;
         }
         c.native.push(user);
@@ -703,15 +728,22 @@ fn is_under(dir: &std::path::Path, path: &std::path::Path) -> bool {
 /// sentences and nothing else. A turn nobody can watch is not given tools —
 /// acting where no row can be seen leaves no moment to interrupt, which is the
 /// whole reason the rows exist.
+///
+/// `asked` is what the user themselves typed. `query` may carry mail or course
+/// documents under it (mail::decorate, etudes::decorate), and the memory reads
+/// `asked`: a fact is kept only when it shares a word with the question, so
+/// harvesting against the decorated text let a crafted mail ground its own
+/// "fact" and write it into memory.json, where every later system prompt
+/// repeats it. The two are the same string everywhere nothing decorates.
 pub async fn send(
     app: &AppHandle,
     chat: &Chat,
     settings: &Settings,
     query: String,
+    asked: String,
     context: Option<ChatContext>,
     acts: bool,
 ) -> Result<ChatReply, String> {
-    let asked = query.clone();
     let reply = dispatch(app, chat, settings, query, context, acts).await?;
     let text = memory::harvest(&asked, &reply.text);
     // The user has their answer; now read what they said back, in case the
@@ -966,7 +998,7 @@ async fn with_tools(
         let streamed = |visible: String| {
             // Escape took the streamed row off the screen; a delta arriving
             // after it would draw a new one under the stopped answer.
-            if chat.is_stopped() {
+            if chat.is_stale(&turn) {
                 return;
             }
             let _ = app.emit_to(crate::island::WINDOW_LABEL, "chat-delta", visible);
@@ -1015,12 +1047,12 @@ async fn with_tools(
         // most of the three — the others only save a round trip, this one is
         // the difference between a stopped turn and a turn that goes on acting
         // after the user said no.
-        if chat.is_stopped() {
+        if chat.is_stale(&turn) {
             break;
         }
         let mut results = Vec::new();
         for use_ in uses {
-            if chat.is_stopped() {
+            if chat.is_stale(&turn) {
                 break;
             }
             let name = use_["name"].as_str().unwrap_or("").to_string();
@@ -1047,7 +1079,7 @@ async fn with_tools(
     // it anyway, and the page has already drawn what it kept.
     // Not a translated string: the page stopped this turn itself and drops
     // whatever comes back, so nobody ever reads it.
-    if chat.is_stopped() {
+    if chat.is_stale(&turn) {
         crate::log::line("chat: stopped; the turn is not recorded".to_string());
         return Err("stopped".into());
     }
@@ -1224,6 +1256,42 @@ mod tests {
         let seen = serde_json::to_string(&next.history).unwrap();
         assert!(seen.contains("a1"));
         assert!(!seen.contains("a2"), "the model was told what the user stopped: {seen}");
+    }
+
+    #[test]
+    fn escape_then_a_new_question_does_not_let_the_abandoned_answer_back_in() {
+        let chat = Chat::default();
+
+        // Escape, then the user asks something else before the abandoned call
+        // has finished. `begin` clears `stopped`, and `epoch` and `owner` are
+        // untouched: every guard but the turn number says yes.
+        let abandoned = chat.begin("openai");
+        chat.stop();
+        let asked_again = chat.begin("openai");
+        assert!(!chat.is_stopped(), "the new question is not stopped");
+
+        // The old call lands now. Nothing of it is kept, and the loop it came
+        // from is stale even though nothing is stopped.
+        assert!(chat.is_stale(&abandoned), "the superseded turn went on running");
+        assert!(!chat.is_stale(&asked_again), "the question being answered was called stale");
+        chat.commit(
+            &abandoned,
+            json!({"role":"user","content":"q1"}),
+            json!({"role":"assistant","content":"rejected"}),
+            "q1",
+            "rejected",
+        );
+
+        chat.commit(
+            &asked_again,
+            json!({"role":"user","content":"q2"}),
+            json!({"role":"assistant","content":"a2"}),
+            "q2",
+            "a2",
+        );
+        let seen = serde_json::to_string(&chat.begin("openai").history).unwrap();
+        assert!(seen.contains("a2"));
+        assert!(!seen.contains("rejected"), "the rejected answer came back: {seen}");
     }
 
     #[test]

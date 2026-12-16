@@ -226,7 +226,9 @@ fn answer(app: &AppHandle, selection: &str) -> BubbleView {
         let chat = Chat::default();
         // Prose only: a bubble is a few sentences about a selection, with
         // nowhere to show what an answer touched.
-        let _ = tx.send(chat::send(&app, &chat, &settings, query, None, false).await);
+        // Nothing decorates a bubble turn, so the two are the same string.
+        let asked = query.clone();
+        let _ = tx.send(chat::send(&app, &chat, &settings, query, asked, None, false).await);
     });
     let turn = rx.recv().unwrap_or_else(|_| Err(crate::i18n::t("No response text.")));
     match turn {

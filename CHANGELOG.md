@@ -7,6 +7,27 @@ Everything below the horizontal rule is Coucou's own history, kept as it is:
 it is the history of the code hi-wings inherited, and the names in it are the
 contributors who wrote that code.
 
+### 0.6.4 — unreleased
+
+- **A crafted mail could write a false fact into the memory.** The memory keeps
+  a fact only when it shares a word with the question, which is what stops a
+  model inventing something the user never said. But the question it was
+  weighed against was the *decorated* one: with Mail or Études on, the latest
+  messages and the course documents ride under the request, and
+  `memory::harvest` read the whole of it. An email could therefore ground its
+  own "fact", and once in `memory.json` that fact goes into every later system
+  prompt. `chat::send` now takes what the user typed alongside what is sent, and
+  the memory reads the first.
+
+- **Escape, then a new question, and the abandoned answer came back.** The turn
+  in flight is dropped by a check in `commit`: same conversation, same provider,
+  not stopped. The next question clears `stopped` — so an answer that landed
+  after it satisfied all three guards and was appended to the history, while the
+  page had already thrown it away. Rust and the page then disagreed about what
+  the model had been told. Every turn now carries a number, and a turn a newer
+  question has replaced is stale: `commit` refuses it, and the tool loop stops
+  there instead of acting on a question the user has moved past.
+
 ### 0.6.3
 
 - **Plume may write to you first.** Settings → General → "When Plume writes to

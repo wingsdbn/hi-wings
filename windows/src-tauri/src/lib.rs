@@ -599,6 +599,9 @@ async fn chat_send(
     let order = std::sync::atomic::Ordering::Relaxed;
     let (mail_on, etudes_on) = (mail == Some(true), etudes == Some(true));
     let mut query = query;
+    // Before either decoration: the memory must read what the user typed, not
+    // what a mail put under it.
+    let asked = query.clone();
     if mail_on {
         query = mail::decorate(&query).await;
     }
@@ -608,7 +611,7 @@ async fn chat_send(
     mail::MAIL_TURN.store(mail_on, order);
     etudes::ETUDES_TURN.store(etudes_on, order);
     // The island draws a row for every tool the answer uses, so it may act.
-    let reply = chat::send(&app, &chat, &settings, query, context, true).await;
+    let reply = chat::send(&app, &chat, &settings, query, asked, context, true).await;
     mail::MAIL_TURN.store(false, order);
     etudes::ETUDES_TURN.store(false, order);
     reply
