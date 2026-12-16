@@ -207,6 +207,17 @@ impl Chat {
     /// Records a finished turn: the user message and the answer in the
     /// provider's format, and their plain text. Only a successful turn is
     /// recorded, so the history always matches what the model saw.
+    /// How many turns one conversation keeps.
+    ///
+    /// The whole history is resent with every question, so an afternoon in the
+    /// same chat costs quadratically and, past a provider's window, stops
+    /// getting an answer at all. Nothing pruned it: the only way out was "New
+    /// chat", which threw all of it away. The oldest turns now go first, in
+    /// pairs — `native` holds one user message and one answer per turn, tool
+    /// rounds never reach it — so what the model is sent stays a conversation
+    /// and never an answer whose question is missing.
+    const MAX_TURNS: usize = 40;
+
     pub fn commit(&self, turn: &Turn, user: Value, assistant: Value, user_text: &str, answer: &str) {
         let mut c = self.inner.lock().unwrap();
         if c.serial != turn.serial
@@ -220,6 +231,18 @@ impl Chat {
         c.native.push(assistant);
         c.plain.push(json!({ "role": "user", "content": user_text }));
         c.plain.push(json!({ "role": "assistant", "content": answer }));
+        let keep = Self::MAX_TURNS * 2;
+        trim(&mut c.native, keep);
+        trim(&mut c.plain, keep);
+    }
+}
+
+/// Drops whatever is past the last `keep` entries. Both lists hold one user
+/// message and one answer per turn, so `keep` is even and a turn is never cut
+/// in half.
+fn trim(list: &mut Vec<Value>, keep: usize) {
+    if list.len() > keep {
+        list.drain(..list.len() - keep);
     }
 }
 
@@ -615,8 +638,16 @@ fn is_secret(name: &str) -> bool {
 /// path inside the folder as their name — `src/core/tools.ts`, not `tools.ts` —
 /// because two files called `index.ts` are the normal case in a project and a
 /// menu that cannot tell them apart is worse than no menu.
+/// Off the main thread, and off the async executor too: the walk below reads a
+/// directory per folder and a metadata per file, up to `PROJECT_FILES`, and it
+/// ran on the thread that draws. Every `@` typed in the composer froze the
+/// window for as long as the project took to walk — visibly, on a large one.
 #[tauri::command]
-pub fn chat_files() -> Vec<ChatFile> {
+pub async fn chat_files() -> Vec<ChatFile> {
+    tauri::async_runtime::spawn_blocking(chat_files_now).await.unwrap_or_default()
+}
+
+fn chat_files_now() -> Vec<ChatFile> {
     let inbox = crate::files::inbox_dir();
     let mut out: Vec<ChatFile> = Vec::new();
     let mut dropped: Vec<(std::time::SystemTime, ChatFile)> = Vec::new();
@@ -1256,6 +1287,30 @@ mod tests {
         let seen = serde_json::to_string(&next.history).unwrap();
         assert!(seen.contains("a1"));
         assert!(!seen.contains("a2"), "the model was told what the user stopped: {seen}");
+    }
+
+    #[test]
+    fn a_long_conversation_drops_its_oldest_turns_and_stays_a_conversation() {
+        let chat = Chat::default();
+        for i in 0..Chat::MAX_TURNS + 10 {
+            let t = chat.begin("openai");
+            chat.commit(
+                &t,
+                json!({"role":"user","content":format!("q{i}")}),
+                json!({"role":"assistant","content":format!("a{i}")}),
+                &format!("q{i}"),
+                &format!("a{i}"),
+            );
+        }
+        let history = chat.begin("openai").history;
+        assert_eq!(history.len(), Chat::MAX_TURNS * 2, "the history grew without end");
+        // A question is never sent without its answer, nor an answer alone.
+        assert_eq!(history[0]["role"], "user");
+        assert_eq!(history[1]["role"], "assistant");
+        assert_eq!(history[history.len() - 1]["role"], "assistant");
+        let seen = serde_json::to_string(&history).unwrap();
+        assert!(!seen.contains("\"q0\""), "the oldest turn was kept");
+        assert!(seen.contains(&format!("q{}", Chat::MAX_TURNS + 9)), "the newest turn was dropped");
     }
 
     #[test]

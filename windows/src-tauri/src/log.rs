@@ -17,9 +17,19 @@ pub fn line(message: impl AsRef<str>) {
         return;
     }
     let path = dir.join("hiwings.log");
-    // Keep it from growing forever: start fresh past ~1 MB.
+    // Keep it from growing forever: past ~1 MB the file becomes `.1` and a new
+    // one starts, so two generations and never more than ~2 MB.
+    //
+    // It used to delete the file outright, which emptied the log exactly when
+    // it had most to say: whatever filled a megabyte is what one would want to
+    // read, and the first line after the deletion is the one that triggered it.
     if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
-        let _ = std::fs::remove_file(&path);
+        if let Err(err) = std::fs::rename(&path, path.with_extension("log.1")) {
+            // The old file could not be moved: dropping it is still better than
+            // a log that grows without end, and this line lands in the new one.
+            let _ = std::fs::remove_file(&path);
+            let _ = err;
+        }
     }
     let mut options = std::fs::OpenOptions::new();
     options.create(true).append(true);

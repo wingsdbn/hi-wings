@@ -19,6 +19,26 @@ contributors who wrote that code.
   prompt. `chat::send` now takes what the user typed alongside what is sent, and
   the memory reads the first.
 
+- **Typing `@` no longer freezes the window.** The `@` menu lists hi-wings's own
+  copies of what was dropped on the island and then what is in the folder Plume
+  was pointed at — a directory read per folder and a metadata per file, up to
+  the ceiling. That ran on the thread that draws, so every `@` stopped the
+  window for as long as the project took to walk, visibly on a large one. It now
+  runs on a blocking thread and the window keeps its hands free.
+
+- **One conversation no longer grows without end.** The whole history is resent
+  with every question, so an afternoon in the same chat cost quadratically and,
+  past a provider's window, stopped getting an answer at all. Nothing pruned it;
+  the only way out was "New chat", which threw all of it away. It now keeps the
+  last forty turns, dropped in pairs, so the model is never sent an answer whose
+  question is missing.
+
+- **The log stops erasing itself exactly when it has most to say.** Past a
+  megabyte it deleted the file outright — and whatever filled a megabyte is
+  precisely what one would want to read, the first line after the deletion being
+  the one that triggered it. The old file becomes `hiwings.log.1` and a new one
+  starts: two generations, never more than about two megabytes.
+
 - **A write that failed looked like a write that worked.** Three modules had
   written the same careful dance out by hand — whole file to a temporary
   sibling, then rename over the old one — and two of them ended on
