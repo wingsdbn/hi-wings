@@ -19,6 +19,18 @@ contributors who wrote that code.
   prompt. `chat::send` now takes what the user typed alongside what is sent, and
   the memory reads the first.
 
+- **The side panel can be made wider or narrower.** The window itself cannot be
+  resized — it is placed by the app, and full screen is the whole work area —
+  so the space inside it was fixed too: the panel was 278 pixels and that was
+  that. There is now a grip between the conversation and the panel. Drag it,
+  or give it the focus and use the arrow keys; double-click puts it back where
+  the Cal.com cards were drawn for. Six pixels of line, fourteen of target,
+  because a six-pixel target is one you miss.
+
+  The conversation keeps 520 pixels whatever happens — 84 of gutter for Plume,
+  412 of text — so the grip stops rather than squeeze the thing you are reading.
+  The width is remembered, and nothing is written to disk while it moves.
+
 - **A planned task now leaves a trace of how it went.** A task carried the
   minute it last ran and nothing about the outcome, so "did this morning's
   summary work?" had no answer anywhere — and a recap cannot tell you what

@@ -17,6 +17,7 @@ import {
 import { calendarDetail } from "./calendar";
 import { OPEN_URLS, etudesCard, hasIntegrationData } from "./integrations";
 import { arrived, resumed, scrolled, type FollowState, FOLLOWING } from "../core/follow";
+import { PANEL, clampAgainstCentre, stepped } from "../core/panes";
 import { Bridge, onEvent, type ChatContext, type ModelInfo } from "../core/bridge";
 import {
   activeModel, pickModel, providerDef, visibleProviders, withModel, type ProviderDef,
@@ -43,7 +44,26 @@ const STRINGS = {
   leaveFullScreen: N_("Leave full screen"),
   jumpToLatest: N_("Jump to the latest message"),
   copyAnswer: N_("Copy the last answer"),
+  panelWidth: N_("Panel width"),
 };
+
+/**
+ * Where the panel's width is kept.
+ *
+ * `localStorage` and not `settings.json`: it is a preference of this window and
+ * nothing in Rust reads it, and `save_settings` copies its thirteen fields over
+ * by hand — a key the webview writes and that list does not name is lost at the
+ * next change of any setting.
+ */
+const PANEL_W_KEY = "hiwings.chat.panelWidth";
+
+function storedPanelWidth(): number {
+  // `?.()` on the method, not just the object: a webview with storage switched
+  // off has a `localStorage` without the methods, and a pane width that cannot
+  // be kept should simply come back at its default.
+  const raw = Number(window.localStorage?.getItem?.(PANEL_W_KEY));
+  return Number.isFinite(raw) && raw >= PANEL.min && raw <= PANEL.max ? raw : PANEL.def;
+}
 
 /** The composer grows to this many lines, then scrolls inside itself. */
 const COMPOSER_MAX_LINES = 8;
@@ -408,6 +428,18 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
 
   const body = h("div", { class: "chat-body" });
   const panel = h("div", { class: "chat-panel" });
+  // A separator, not a button: it has a value and a range, and a screen reader
+  // should say so rather than announce something to press.
+  const grip = h("div", {
+    class: "pane-grip",
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-label": tl(STRINGS.panelWidth),
+    "aria-valuemin": String(PANEL.min),
+    "aria-valuemax": String(PANEL.max),
+    tabindex: "0",
+    title: tl(STRINGS.panelWidth),
+  });
   const picker = buildPicker(() => {
     body.classList.toggle("picking", picker.isOpen);
     drawModelButton();
@@ -416,8 +448,85 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   body.append(chipRow, h("div", { class: "chat-scroll" }, log, jump), picker.el, queueRow, modelRow, menu, bar);
   void loadSubscriptions().then(() => drawModelButton());
 
-  const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body, panel));
-  (el.querySelector(".card") as HTMLElement).style.setProperty("--wash", "rgba(99,102,241,0.5)");
+  const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body, grip, panel));
+  const card = el.querySelector(".card") as HTMLElement;
+  card.style.setProperty("--wash", "rgba(99,102,241,0.5)");
+
+  // ── The grip between the conversation and the panel ──────────────────────────
+  //
+  // The window cannot be resized, so this is the only thing in the full screen
+  // the user can size. The width goes on the card as a CSS variable, which both
+  // the card's own width and the panel's `flex-basis` read: one write per move,
+  // and the browser does the laying out.
+  let panelW = storedPanelWidth();
+
+  function applyPanelWidth(save: boolean) {
+    card.style.setProperty("--panel-w", `${panelW}px`);
+    grip.setAttribute("aria-valuenow", String(panelW));
+    if (save) window.localStorage?.setItem?.(PANEL_W_KEY, String(panelW));
+  }
+
+  /** The card's own width is the room to share — not the window's. */
+  function room(): number {
+    return card.getBoundingClientRect().width;
+  }
+
+  function dragTo(clientX: number) {
+    const box = card.getBoundingClientRect();
+    // The panel is on the right, so its width is measured from the card's right
+    // edge inwards. `other` is 0: there is no rail yet to take its share.
+    panelW = clampAgainstCentre(box.right - clientX, PANEL.min, PANEL.max, box.width, 0);
+    applyPanelWidth(false);
+  }
+
+  grip.addEventListener("pointerdown", (e) => {
+    const ev = e as PointerEvent;
+    if (ev.button !== 0) return;
+    // Without this the drag selects the transcript's text on its way past.
+    ev.preventDefault();
+    grip.setPointerCapture?.(ev.pointerId);
+    grip.setAttribute("data-dragging", "");
+    dragTo(ev.clientX);
+  });
+
+  grip.addEventListener("pointermove", (e) => {
+    if (!grip.hasAttribute("data-dragging")) return;
+    dragTo((e as PointerEvent).clientX);
+  });
+
+  const endDrag = (e: Event) => {
+    if (!grip.hasAttribute("data-dragging")) return;
+    const id = (e as PointerEvent).pointerId;
+    if (grip.hasPointerCapture?.(id)) grip.releasePointerCapture(id);
+    grip.removeAttribute("data-dragging");
+    // Nothing touched the disk while it moved — one write at the end. And one
+    // wake for Plume: he stands in the column's gutter, which has just shifted.
+    applyPanelWidth(true);
+    State.notify();
+  };
+  grip.addEventListener("pointerup", endDrag);
+  grip.addEventListener("pointercancel", endDrag);
+
+  // Back to the width the Cal.com cards were drawn for.
+  grip.addEventListener("dblclick", () => {
+    panelW = PANEL.def;
+    applyPanelWidth(true);
+    State.notify();
+  });
+
+  grip.addEventListener("keydown", (e) => {
+    const ev = e as KeyboardEvent;
+    const arrow = ev.key === "ArrowLeft" ? -1 : ev.key === "ArrowRight" ? 1 : 0;
+    if (arrow === 0) return;
+    ev.preventDefault();
+    // `-1`: the panel grows leftwards, so one arrow means the opposite to it
+    // than it would to a rail on the other side (core/panes.ts).
+    panelW = stepped(panelW, arrow, -1, PANEL, room(), 0);
+    applyPanelWidth(true);
+    State.notify();
+  });
+
+  applyPanelWidth(false);
 
   let sending = false;
   let renderedCount = -1;

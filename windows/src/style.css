@@ -1900,7 +1900,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 #island.full .chat-card:has(.chat-panel.on) {
-  width: min(100% - 28px, 1130px);
+  width: min(100% - 28px, calc(852px + var(--panel-w, 278px) + 6px));
 }
 
 /* A circle, centred on the card's bottom edge, so what shows inside the card
@@ -2083,12 +2083,74 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex: 0 0 278px;
+  flex: 0 0 var(--panel-w, 278px);
   min-width: 0;
   padding: 8px 12px 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.05);
   background: rgba(255, 255, 255, 0.022);
   overflow: hidden;
+}
+
+/* The grip between the conversation and the panel. The window itself cannot be
+   resized — it is `resizable: false` and Rust places it — so this is the only
+   thing in the full screen the user can size, and it replaces the panel's old
+   `border-left`: one divider, not a line beside a line.
+
+   Six visible pixels, fourteen to the mouse. The ::before reaches four px past
+   the grip on each side without taking any layout room, because a six-pixel
+   target is a target one misses. */
+.pane-grip {
+  display: none;
+}
+
+#island.full .chat-card:has(.chat-panel.on) > .pane-grip {
+  display: block;
+  position: relative;
+  flex: 0 0 6px;
+  align-self: stretch;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+#island.full .chat-card > .pane-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+
+#island.full .chat-card > .pane-grip::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+#island.full .chat-card > .pane-grip:hover::after,
+#island.full .chat-card > .pane-grip[data-dragging]::after {
+  background: rgba(99, 102, 241, 0.75);
+}
+
+#island.full .chat-card > .pane-grip:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 1px;
+}
+
+/* While a grip is held, nothing in the card takes the pointer: a drag that
+   crosses the transcript must not select its text, and must not end up
+   hovering a button under the cursor. */
+#island.full .chat-card:has(.pane-grip[data-dragging]) {
+  user-select: none;
+}
+
+#island.full .chat-card:has(.pane-grip[data-dragging]) > .chat-body,
+#island.full .chat-card:has(.pane-grip[data-dragging]) > .chat-panel {
+  pointer-events: none;
 }
 
 .panel-tabs {

@@ -3946,6 +3946,21 @@
       "ko": "PDF",
       "ja": "PDF"
     },
+    "Panel width": {
+      "zh-Hans": "面板宽度",
+      "hi": "पैनल की चौड़ाई",
+      "es": "Ancho del panel",
+      "ar": "عرض اللوحة",
+      "fr": "Largeur du panneau",
+      "bn": "প্যানেলের প্রস্থ",
+      "pt-BR": "Largura do painel",
+      "ru": "Ширина панели",
+      "id": "Lebar panel",
+      "de": "Breite des Panels",
+      "tr": "Panel genişliği",
+      "ko": "패널 너비",
+      "ja": "パネルの幅"
+    },
     "Parakeet, on your computer": {
       "zh-Hans": "Parakeet，在你的电脑上",
       "hi": "Parakeet, आपके कंप्यूटर पर",
