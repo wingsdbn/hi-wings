@@ -7,7 +7,7 @@ Everything below the horizontal rule is Coucou's own history, kept as it is:
 it is the history of the code hi-wings inherited, and the names in it are the
 contributors who wrote that code.
 
-### 0.6.3 — unreleased
+### 0.6.3
 
 - **Plume may write to you first.** Settings → General → "When Plume writes to
   you". A heartbeat looks at what the app has already read — unread mail from a

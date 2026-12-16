@@ -2,6 +2,151 @@
   "about": "What's new, shown once in the island after hi-wings updates itself (src/whats-new/). Every Windows and Linux release adds its entry here, in the 14 languages: 1 to 4 items, a short title and one line each, an icon from scripts/test-whats-new.py. python3 scripts/test-whats-new.py checks it.",
   "releases": [
     {
+      "version": "0.6.3",
+      "items": [
+        {
+          "icon": "bell",
+          "title": {
+            "en": "Plume may write to you first",
+            "fr": "Plume peut t'écrire en premier",
+            "es": "Plume puede escribirte primero",
+            "pt-BR": "A Plume pode te escrever primeiro",
+            "de": "Plume schreibt dir vielleicht zuerst",
+            "tr": "Plume sana ilk yazabilir",
+            "id": "Plume bisa menyapamu lebih dulu",
+            "ru": "Plume может написать первой",
+            "zh-Hans": "Plume 可以先开口",
+            "ja": "Plume から先に話しかけます",
+            "ko": "Plume이 먼저 말을 걸 수 있어요",
+            "hi": "Plume पहले लिख सकती है",
+            "bn": "Plume আগে লিখতে পারে",
+            "ar": "قد تكتب لك Plume أولًا"
+          },
+          "detail": {
+            "en": "Off by default. Settings → General. Three times a day at most, in the island and nowhere else.",
+            "fr": "Désactivé par défaut. Réglages → Général. Trois fois par jour au plus, dans l'île seulement.",
+            "es": "Desactivado por defecto. Ajustes → General. Tres veces al día como máximo, solo en la isla.",
+            "pt-BR": "Desligado por padrão. Ajustes → Geral. No máximo três vezes por dia, só na ilha.",
+            "de": "Standardmäßig aus. Einstellungen → Allgemein. Höchstens dreimal am Tag, nur in der Insel.",
+            "tr": "Varsayılan olarak kapalı. Ayarlar → Genel. Günde en fazla üç kez, yalnızca adada.",
+            "id": "Mati secara bawaan. Pengaturan → Umum. Paling banyak tiga kali sehari, hanya di pulau.",
+            "ru": "По умолчанию выключено. Настройки → Общие. Не чаще трёх раз в день, только на острове.",
+            "zh-Hans": "默认关闭。设置 → 通用。每天最多三次，只在岛里。",
+            "ja": "既定でオフ。設定 → 一般。1日に3回まで、島の中だけ。",
+            "ko": "기본은 꺼짐. 설정 → 일반. 하루 최대 세 번, 섬 안에서만.",
+            "hi": "डिफ़ॉल्ट रूप से बंद। सेटिंग्स → सामान्य। दिन में तीन बार तक, सिर्फ़ आइलैंड में।",
+            "bn": "ডিফল্টে বন্ধ। সেটিংস → সাধারণ। দিনে সর্বোচ্চ তিনবার, শুধু আইল্যান্ডে।",
+            "ar": "مُعطَّل افتراضيًا. الإعدادات ← عام. ثلاث مرات في اليوم على الأكثر، في الجزيرة فقط."
+          }
+        },
+        {
+          "icon": "checklist",
+          "title": {
+            "en": "Plume reads the procedures you write",
+            "fr": "Plume lit les procédures que tu écris",
+            "es": "Plume lee los procedimientos que escribes",
+            "pt-BR": "A Plume lê os procedimentos que você escreve",
+            "de": "Plume liest deine eigenen Abläufe",
+            "tr": "Plume yazdığın yordamları okur",
+            "id": "Plume membaca prosedur yang kamu tulis",
+            "ru": "Plume читает твои инструкции",
+            "zh-Hans": "Plume 读你写的流程",
+            "ja": "Plume があなたの手順書を読みます",
+            "ko": "Plume이 당신이 쓴 절차를 읽어요",
+            "hi": "Plume आपके लिखे तरीक़े पढ़ती है",
+            "bn": "Plume আপনার লেখা পদ্ধতি পড়ে",
+            "ar": "تقرأ Plume الإجراءات التي تكتبها"
+          },
+          "detail": {
+            "en": "Drop a SKILL.md in the skills folder and Plume opens it when it covers what you asked.",
+            "fr": "Mets un SKILL.md dans le dossier skills : Plume l'ouvre quand il couvre ta demande.",
+            "es": "Pon un SKILL.md en la carpeta skills y Plume lo abre cuando cubre lo que pediste.",
+            "pt-BR": "Ponha um SKILL.md na pasta skills e a Plume abre quando ele cobre o que você pediu.",
+            "de": "Lege eine SKILL.md in den skills-Ordner; Plume öffnet sie, wenn sie zu deiner Frage passt.",
+            "tr": "skills klasörüne bir SKILL.md koy; Plume sorunu karşıladığında onu açar.",
+            "id": "Taruh SKILL.md di folder skills; Plume membukanya saat cocok dengan yang kamu minta.",
+            "ru": "Положи SKILL.md в папку skills — Plume откроет её, когда она подходит к вопросу.",
+            "zh-Hans": "把 SKILL.md 放进 skills 文件夹，Plume 在它对得上时才打开。",
+            "ja": "skills フォルダーに SKILL.md を置くと、合うときだけ開きます。",
+            "ko": "skills 폴더에 SKILL.md를 두면, 맞을 때만 Plume이 엽니다.",
+            "hi": "skills फ़ोल्डर में SKILL.md रखें; सवाल से मेल खाने पर Plume उसे खोलती है।",
+            "bn": "skills ফোল্ডারে SKILL.md রাখুন; প্রশ্নের সঙ্গে মিললে Plume সেটি খোলে।",
+            "ar": "ضع ملف SKILL.md في مجلد skills، وتفتحه Plume حين يناسب سؤالك."
+          }
+        },
+        {
+          "icon": "puzzle",
+          "title": {
+            "en": "The connectors others have written: MCP",
+            "fr": "Les connecteurs des autres : MCP",
+            "es": "Los conectores de otros: MCP",
+            "pt-BR": "Os conectores dos outros: MCP",
+            "de": "Die Konnektoren anderer: MCP",
+            "tr": "Başkalarının bağlayıcıları: MCP",
+            "id": "Konektor buatan orang lain: MCP",
+            "ru": "Коннекторы других: MCP",
+            "zh-Hans": "别人写的连接器：MCP",
+            "ja": "ほかの人が書いたコネクター: MCP",
+            "ko": "다른 사람이 만든 커넥터: MCP",
+            "hi": "दूसरों के लिखे कनेक्टर: MCP",
+            "bn": "অন্যদের লেখা কানেক্টর: MCP",
+            "ar": "موصّلات كتبها آخرون: MCP"
+          },
+          "detail": {
+            "en": "Put your servers in mcp.json, the same format Claude Code uses, and their tools join the chat.",
+            "fr": "Mets tes serveurs dans mcp.json, au format de Claude Code : leurs outils rejoignent le chat.",
+            "es": "Pon tus servidores en mcp.json, el formato de Claude Code, y sus herramientas entran al chat.",
+            "pt-BR": "Ponha seus servidores em mcp.json, o formato do Claude Code, e as ferramentas entram no chat.",
+            "de": "Trag deine Server in mcp.json ein, im Format von Claude Code; ihre Werkzeuge kommen in den Chat.",
+            "tr": "Sunucularını mcp.json'a yaz, Claude Code biçiminde; araçları sohbete katılır.",
+            "id": "Tulis servermu di mcp.json, format Claude Code, dan alatnya masuk ke obrolan.",
+            "ru": "Впиши серверы в mcp.json в формате Claude Code — их инструменты придут в чат.",
+            "zh-Hans": "按 Claude Code 的格式把服务器写进 mcp.json，它们的工具就进了对话。",
+            "ja": "Claude Code と同じ形式で mcp.json にサーバーを書くと、その道具が会話に入ります。",
+            "ko": "Claude Code와 같은 형식으로 mcp.json에 서버를 적으면 도구가 대화에 들어옵니다.",
+            "hi": "Claude Code के फ़ॉर्मैट में mcp.json में सर्वर लिखें; उनके टूल चैट में आ जाते हैं।",
+            "bn": "Claude Code-এর ফরম্যাটে mcp.json-এ সার্ভার লিখুন; তাদের টুল চ্যাটে যোগ হয়।",
+            "ar": "اكتب خوادمك في mcp.json بصيغة Claude Code، فتنضم أدواتها إلى المحادثة."
+          }
+        },
+        {
+          "icon": "clock",
+          "title": {
+            "en": "Plume can plan something for later",
+            "fr": "Plume peut planifier pour plus tard",
+            "es": "Plume puede planear algo para después",
+            "pt-BR": "A Plume pode planejar algo para depois",
+            "de": "Plume kann sich etwas für später merken",
+            "tr": "Plume sonrası için bir şey planlar",
+            "id": "Plume bisa menjadwalkan untuk nanti",
+            "ru": "Plume может запланировать на потом",
+            "zh-Hans": "Plume 可以替你记下以后的事",
+            "ja": "Plume が後のことを覚えておきます",
+            "ko": "Plume이 나중 일을 챙겨 두어요",
+            "hi": "Plume बाद के लिए कुछ तय कर सकती है",
+            "bn": "Plume পরের জন্য কিছু ঠিক করতে পারে",
+            "ar": "تستطيع Plume التخطيط لشيء لاحقًا"
+          },
+          "detail": {
+            "en": "Ask in the chat. When the moment comes, one sentence in the island, and nothing else.",
+            "fr": "Demande-le dans le chat. Le moment venu, une phrase dans l'île, et rien d'autre.",
+            "es": "Pídelo en el chat. Cuando llegue el momento, una frase en la isla, y nada más.",
+            "pt-BR": "Peça no chat. Quando a hora chegar, uma frase na ilha, e nada mais.",
+            "de": "Sag es im Chat. Wenn es so weit ist, ein Satz in der Insel, und sonst nichts.",
+            "tr": "Sohbette söyle. Vakti gelince adada tek bir cümle, fazlası değil.",
+            "id": "Minta lewat obrolan. Saat waktunya tiba, satu kalimat di pulau, tak lebih.",
+            "ru": "Скажи в чате. Когда придёт время — одна фраза на острове, и всё.",
+            "zh-Hans": "在对话里说一声。时候到了，岛里只有一句话。",
+            "ja": "会話で頼んでおくだけ。その時が来たら、島に一言だけ。",
+            "ko": "대화로 부탁하세요. 때가 되면 섬에 한 문장만.",
+            "hi": "चैट में कह दें। समय आने पर आइलैंड में एक वाक्य, और कुछ नहीं।",
+            "bn": "চ্যাটে বলে রাখুন। সময় হলে আইল্যান্ডে একটি বাক্য, আর কিছু নয়।",
+            "ar": "اطلب ذلك في المحادثة. عند الموعد جملة واحدة في الجزيرة، لا أكثر."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "items": [
         {
